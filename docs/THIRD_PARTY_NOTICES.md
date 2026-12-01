@@ -1,3 +1,11 @@
+# Third-Party Notices
+
+## My-Pi-Agent
+
+The following copyright notice and MIT license apply to code and tests copied
+from My-Pi-Agent into `python/src/my_agent_llm/` and `python/tests/llm/`.
+[Upstream project](https://github.com/zxj-2023/my-pi-agent)
+
 MIT License
 
 Copyright (c) 2026 zxj
