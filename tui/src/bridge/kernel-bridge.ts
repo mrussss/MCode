@@ -58,14 +58,14 @@ export class KernelBridge {
   }
 
   public async prompt(
-    text: string,
+    text: MessageContent,
     options?: PromptOptions,
   ): Promise<RpcResponseData> {
     if (typeof (this.client as any).prompt === "function") {
       return (this.client as any).prompt(text, options);
     }
     const params: Record<string, unknown> = {
-      text,
+      ...(typeof text === "string" ? { text } : { message: text }),
       ...(options || {}),
     };
     return this.call<RpcResponseData>("prompt", params);

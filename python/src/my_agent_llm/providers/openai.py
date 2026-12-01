@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Iterator
 import openai
 
 from ..config import Config
+from ..events import ProviderError
 from ..models import Message, Response, StreamChunk, ToolCall
 from ._base import Provider
 
@@ -46,7 +47,9 @@ class _ToolCallAccumulator:
             args = {}
             error = None
             try:
-                if raw_args.strip():
+                if not raw_args.strip():
+                    error = "Malformed JSON arguments: empty string"
+                else:
                     parsed = json.loads(raw_args)
                     if isinstance(parsed, dict):
                         args = parsed
@@ -95,6 +98,7 @@ class OpenAIProvider(Provider):
                     "image_url": {"url": f"data:{part['mime_type']};base64,{part['data']}"},
                 }
                 for part in msg.content
+                if part["type"] == "text" or part.get("data")
             ]
             if msg.role in ("system", "developer"):
                 result.append({"role": msg.role, "content": msg.text_content})
@@ -363,6 +367,8 @@ class OpenAIProvider(Provider):
                 await stream.close()
             elif hasattr(stream, "response") and hasattr(stream.response, "aclose"):
                 await stream.response.aclose()
+        if final_finish_reason is None:
+            raise ProviderError("OpenAI-compatible stream ended without a finish reason", transient=True)
         tool_calls = accumulator.finish()
         final_response = Response(
             content=text_acc,

@@ -13,6 +13,7 @@ from .models import (  # pyright: ignore[reportMissingImports]
     Response,
     StreamChunk,
 )
+from .stream import closing_stream
 from .providers import Provider  # pyright: ignore[reportMissingImports]
 from .providers.registry import (
     PROVIDER_REGISTRY,  # pyright: ignore[reportMissingImports]
@@ -33,6 +34,10 @@ class LLM:
         provider_cls = PROVIDER_REGISTRY[config.provider]
         self._provider: Provider = provider_cls(config)
         self.config = config
+
+    def without_sdk_retries(self) -> LLM:
+        """Give the agent sole ownership of retries without changing other callers."""
+        return self if self.config.max_retries == 0 else LLM(self.config.model_copy(update={"max_retries": 0}))
 
     @property
     def model(self) -> str:
@@ -96,8 +101,11 @@ class LLM:
     ) -> AsyncIterator[StreamChunk]:
         """异步流式。调用方直接 `async for chunk in llm.achat_stream(...)` 迭代，不 await。"""
         opts = self._resolve_kwargs(kwargs)
-        async for chunk in self._provider.achat_stream(messages, model=model or self.model, tools=tools, **opts):
-            yield chunk
+        async with closing_stream(self._provider.achat_stream(
+            messages, model=model or self.model, tools=tools, **opts,
+        )) as stream:
+            async for chunk in stream:
+                yield chunk
 
     async def astream_events(
         self,
@@ -110,7 +118,8 @@ class LLM:
     ) -> AsyncIterator[StreamEvent]:
         """异步高阶流式事件流：直接产出 StreamStartEvent/TextDeltaEvent/StreamDoneEvent/StreamErrorEvent。"""
         opts = self._resolve_kwargs(kwargs)
-        async for ev in self._provider.astream_events(
-            messages, model=model or self.model, tools=tools, signal=signal, **opts
-        ):
-            yield ev
+        async with closing_stream(self._provider.astream_events(
+            messages, model=model or self.model, tools=tools, signal=signal, **opts,
+        )) as stream:
+            async for event in stream:
+                yield event

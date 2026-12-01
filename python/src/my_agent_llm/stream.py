@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from .events import (
+    ProviderError,
     StreamDoneEvent,
     StreamErrorEvent,
     StreamEvent,
@@ -17,9 +19,20 @@ from .events import (
     ThinkingDeltaEvent,
     ToolCallDoneEvent,
 )
-from .models import Message, Response, StreamChunk, ToolCall, TurnOutcome
+from .models import Message, Response, StreamChunk, ToolCall, normalize_finish_reason
 
 __all__ = ["StreamAccumulator"]
+
+
+@asynccontextmanager
+async def closing_stream[T](stream: AsyncIterator[T]) -> AsyncIterator[AsyncIterator[T]]:
+    """Close async generators promptly while allowing plain async iterators."""
+    try:
+        yield stream
+    finally:
+        close = getattr(stream, "aclose", None)
+        if close is not None:
+            await close()
 
 
 class StreamAccumulator:
@@ -33,6 +46,7 @@ class StreamAccumulator:
         self.tool_calls: list[ToolCall] = []
         self.last_usage: dict[str, int] | None = None
         self.final_response: Response | None = None
+        self.finish_reason: str | None = None
 
     def _snapshot(self) -> Message:
         meta = dict(self.metadata) if self.metadata else {}
@@ -61,9 +75,17 @@ class StreamAccumulator:
             reasoning_delta = chunk.reasoning_content
 
         if reasoning_delta:
-            prev_reasoning = str(self.metadata.get("reasoning_content", ""))
-            self.metadata["reasoning_content"] = prev_reasoning + reasoning_delta
-            events.append(ThinkingDeltaEvent(delta=reasoning_delta, partial=self._snapshot()))
+            previous = str(self.metadata.get("reasoning_content", ""))
+            response = getattr(chunk, "response", None)
+            if isinstance(response, Response) and response.reasoning_content == reasoning_delta:
+                # Some providers repeat the full reasoning on their terminal chunk.
+                self.metadata["reasoning_content"] = reasoning_delta
+                if reasoning_delta.startswith(previous):
+                    reasoning_delta = reasoning_delta[len(previous):]
+            else:
+                self.metadata["reasoning_content"] = previous + reasoning_delta
+            if reasoning_delta:
+                events.append(ThinkingDeltaEvent(delta=reasoning_delta, partial=self._snapshot()))
 
         # 2. 正文文本增量 (Text Delta)
         content = getattr(chunk, "content", "") or ""
@@ -96,6 +118,9 @@ class StreamAccumulator:
             self.metadata["usage"] = usage
 
         # 5. 终态已拼装好的 Response 实体
+        reason = getattr(chunk, "finish_reason", None)
+        if reason:
+            self.finish_reason = reason
         resp = getattr(chunk, "response", None)
         if resp is not None and isinstance(resp, Response):
             self.final_response = resp
@@ -111,14 +136,17 @@ class StreamAccumulator:
 
         if self.final_response is not None and hasattr(self.final_response, "to_message"):
             msg = self.final_response.to_message(role=self.role, stop_reason=stop_reason)
-            usage = self.last_usage or getattr(self.final_response, "usage", None)
+            usage = self.last_usage or self.final_response.usage
+            reasoning = self.metadata.get("reasoning_content")
+            if reasoning and not self.final_response.reasoning_content:
+                msg = msg.model_copy(update={"metadata": {**(msg.metadata or {}), "reasoning_content": reasoning}})
         else:
             meta = dict(self.metadata) if self.metadata else {}
             if self.tool_calls:
                 meta["tool_calls"] = [tc.model_dump() if hasattr(tc, "model_dump") else tc for tc in self.tool_calls]
-            effective_stop = stop_reason or (
-                TurnOutcome.TOOL_CALLS.value if self.tool_calls else TurnOutcome.COMPLETED.value
-            )
+            effective_stop = stop_reason or normalize_finish_reason(
+                self.finish_reason, bool(self.tool_calls)
+            ).value
             meta["stop_reason"] = effective_stop
             msg = Message(
                 role=self.role,
@@ -157,6 +185,8 @@ class StreamAccumulator:
         self,
         source: AsyncIterator[StreamChunk],
         signal: Any | None = None,
+        *,
+        require_terminal: bool = False,
     ) -> AsyncIterator[StreamEvent]:
         """全生命周期异步生成器：将底层 StreamChunk 转换为高阶 StreamEvent。"""
         cancelled = False
@@ -171,16 +201,18 @@ class StreamAccumulator:
             return bool(getattr(signal, "cancelled", False))
 
         try:
-            if is_cancelled():
-                cancelled = True
-            else:
-                async for chunk in source:
-                    for ev in self.feed(chunk):
-                        yield ev
-
-                    if is_cancelled():
-                        cancelled = True
-                        break
+            async with closing_stream(source):
+                if is_cancelled():
+                    cancelled = True
+                else:
+                    async for chunk in source:
+                        for ev in self.feed(chunk):
+                            yield ev
+                        if is_cancelled():
+                            cancelled = True
+                            break
+                    if require_terminal and not cancelled and self.final_response is None and not self.finish_reason:
+                        raise ProviderError("Provider stream ended without a terminal response", transient=True)
         except Exception as exc:
             if is_cancelled():
                 cancelled = True

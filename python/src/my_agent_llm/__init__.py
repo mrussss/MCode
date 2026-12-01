@@ -3,6 +3,7 @@
 from .client import LLM
 from .config import Config
 from .events import (  # pyright: ignore[reportMissingImports]
+    ProviderError,
     StreamDoneEvent,
     StreamErrorEvent,
     StreamEvent,
@@ -38,6 +39,7 @@ __all__ = [
     "Response",
     "StreamAccumulator",
     "StreamChunk",
+    "ProviderError",
     "StreamDoneEvent",
     "StreamErrorEvent",
     "StreamEvent",

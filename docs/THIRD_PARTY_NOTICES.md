@@ -3,7 +3,9 @@
 ## My-Pi-Agent
 
 The following copyright notice and MIT license apply to code and tests copied
-from My-Pi-Agent into `python/src/my_agent_llm/` and `python/tests/llm/`.
+from My-Pi-Agent into `python/src/my_agent_llm/` and `python/tests/llm/`, and
+to the mechanisms adapted in `python/src/mcode/core/`. The MCode Core
+implementation used upstream commit `f7644f6c30504c533b856dc7abdee053556a00ef`.
 [Upstream project](https://github.com/zxj-2023/my-pi-agent)
 
 MIT License

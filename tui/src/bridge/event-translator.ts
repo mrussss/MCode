@@ -47,17 +47,21 @@ export interface TurnEndSessionEvent extends UsageStatsPassThrough {
 }
 
 export interface MessageStartSessionEvent {
+  attemptId?: number;
   type: "message_start";
   message: AssistantMessageState | Record<string, unknown>;
 }
 
 export interface MessageUpdateSessionEvent {
+  attemptId?: number;
   type: "message_update";
   message: AssistantMessageState;
 }
 
 export interface MessageEndSessionEvent extends UsageStatsPassThrough {
+  attemptId?: number;
   type: "message_end";
+  status?: "committed" | "discarded";
   message: AssistantMessageState | Record<string, unknown>;
 }
 
@@ -73,6 +77,7 @@ export interface ToolExecutionUpdateSessionEvent {
   toolCallId: string;
   toolName: string;
   partialResult: unknown;
+  phase?: "awaiting_permission" | "running" | "progress";
 }
 
 export interface ToolExecutionEndSessionEvent {
@@ -81,6 +86,7 @@ export interface ToolExecutionEndSessionEvent {
   toolName: string;
   result: unknown;
   isError: boolean;
+  status?: string;
 }
 
 export interface AgentEndSessionEvent extends UsageStatsPassThrough {
@@ -143,6 +149,7 @@ function extractUsageStats(event: Record<string, unknown>): UsageStatsPassThroug
 }
 
 export class EventTranslator {
+  private currentAttemptId: number | undefined;
   private currentAssistantMessage: AssistantMessageState | null = null;
 
   /**
@@ -175,9 +182,11 @@ export class EventTranslator {
       return null;
     }
 
+    const rawAttempt = event.attempt_id ?? event.attemptId;
+    const attemptId = typeof rawAttempt === "number" ? rawAttempt : undefined;
     switch (event.type) {
       case "agent_start": {
-        this.currentAssistantMessage = null;
+        this.reset();
         return {
           type: "agent_start",
           systemPrompt: String(event.system_prompt ?? event.systemPrompt ?? ""),
@@ -203,12 +212,14 @@ export class EventTranslator {
         const rawMsg = event.message as Record<string, unknown> | undefined;
         const role = String(rawMsg?.role ?? "assistant");
         if (role === "assistant") {
+          this.currentAttemptId = attemptId;
           this.currentAssistantMessage = {
             role: "assistant",
             content: [],
           };
           return {
             type: "message_start",
+            attemptId,
             message: this.cloneMessage(this.currentAssistantMessage),
           };
         }
@@ -219,6 +230,7 @@ export class EventTranslator {
       }
 
       case "message_update": {
+        if (attemptId !== undefined && attemptId !== this.currentAttemptId) return null;
         if (!this.currentAssistantMessage) {
           this.currentAssistantMessage = {
             role: "assistant",
@@ -252,6 +264,7 @@ export class EventTranslator {
 
         return {
           type: "message_update",
+          attemptId,
           message: this.cloneMessage(this.currentAssistantMessage),
         };
       }
@@ -265,6 +278,17 @@ export class EventTranslator {
             ...extractUsageStats(event),
           };
         }
+        if (attemptId !== undefined && attemptId !== this.currentAttemptId) return null;
+        if (event.status === "discarded") {
+          this.reset();
+          return {
+            type: "message_end",
+            attemptId,
+            status: "discarded",
+            message: { role: "assistant", content: [] },
+          };
+        }
+        const status = event.status === "committed" ? "committed" : undefined;
         const rawMeta = (rawMsg?.metadata ?? event.metadata) as
           | Record<string, unknown>
           | undefined;
@@ -276,6 +300,16 @@ export class EventTranslator {
             "stop",
         );
         if (this.currentAssistantMessage) {
+          if (typeof event.text === "string") {
+            const content: ContentBlock[] = [];
+            if (typeof event.reasoning === "string" && event.reasoning) {
+              content.push({ type: "thinking", thinking: event.reasoning });
+            }
+            if (event.text) {
+              content.push({ type: "text", text: event.text });
+            }
+            this.currentAssistantMessage.content = content;
+          }
           this.currentAssistantMessage.stopReason = stopReason;
           if (rawMeta) {
             this.currentAssistantMessage.metadata = { ...rawMeta };
@@ -310,9 +344,11 @@ export class EventTranslator {
           const completedMessage = this.cloneMessage(
             this.currentAssistantMessage,
           );
-          this.currentAssistantMessage = null;
+          this.reset();
           return {
             type: "message_end",
+            attemptId,
+            status,
             message: completedMessage,
             ...extractUsageStats(event),
           };
@@ -330,11 +366,14 @@ export class EventTranslator {
           : { role: "assistant", content: [], stopReason, metadata: rawMeta };
         return {
           type: "message_end",
+          attemptId,
+          status,
           message: fallbackMsg,
           ...extractUsageStats(event),
         };
       }
 
+      case "tool_call_start":
       case "tool_execution_start": {
         const toolCallId = String(event.toolCallId ?? event.tool_call_id ?? "");
         const toolName = String(event.toolName ?? event.tool_name ?? "");
@@ -359,27 +398,35 @@ export class EventTranslator {
         };
       }
 
+      case "tool_call_update":
       case "tool_execution_update": {
+        const phase = event.phase;
+        const toolPhase = phase === "awaiting_permission" || phase === "running" || phase === "progress"
+          ? phase : undefined;
         return {
           type: "tool_execution_update",
           toolCallId: String(event.toolCallId ?? event.tool_call_id ?? ""),
           toolName: String(event.toolName ?? event.tool_name ?? ""),
-          partialResult: event.partialResult ?? event.partial_result,
+          partialResult: event.partialResult ?? event.partial_result ?? event.progress ?? toolPhase,
+          phase: toolPhase,
         };
       }
 
+      case "tool_call_end":
       case "tool_execution_end": {
+        const status = typeof event.status === "string" ? event.status : undefined;
         return {
           type: "tool_execution_end",
           toolCallId: String(event.toolCallId ?? event.tool_call_id ?? ""),
           toolName: String(event.toolName ?? event.tool_name ?? ""),
-          result: event.result,
-          isError: Boolean(event.isError ?? event.is_error ?? false),
+          result: event.result ?? status,
+          isError: Boolean(event.isError ?? event.is_error ?? (status && status !== "success")),
+          status,
         };
       }
 
       case "agent_end": {
-        this.currentAssistantMessage = null;
+        this.reset();
         const stopReason = String(
           event.stop_reason ?? event.stopReason ?? "completed",
         );
@@ -456,6 +503,7 @@ export class EventTranslator {
    * Resets internal tracking state.
    */
   public reset(): void {
+    this.currentAttemptId = undefined;
     this.currentAssistantMessage = null;
   }
 

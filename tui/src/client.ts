@@ -91,7 +91,7 @@ export class PythonKernelClient extends EventEmitter {
       this.options.pythonProject ?? path.join(repoRoot, "python"),
     );
 
-    const { cmd, args } = this.resolvePythonCommand(workspace, pythonProject);
+    const { cmd, args } = this.resolvePythonCommand(pythonProject);
 
     const pythonPath =
       path.join(pythonProject, "src") +
@@ -147,7 +147,7 @@ export class PythonKernelClient extends EventEmitter {
         reject(
           new Error(
             `无法启动 Python 内核 (${cmd}): ${err.message}。\n` +
-              `my-pi-agent 采用双核驱动体系（Node.js TUI + Python 异步内核）。\n` +
+              `MCode 需要 Node.js TUI 与 Python 3.15 内核。\n` +
               `请安装推荐的 Python 极速环境管理工具 uv（安装后全自动自愈配置）：\n` +
               `  macOS / Linux: curl -LsSf https://astral.sh/uv/install.sh | sh\n` +
               `  Windows: powershell -c "irm https://astral.sh/uv/install.ps1 | iex"\n` +
@@ -175,19 +175,12 @@ export class PythonKernelClient extends EventEmitter {
   }
 
   private resolvePythonCommand(
-    workspace: string,
     pythonProject: string,
   ): {
     cmd: string;
     args: string[];
   } {
-    const rpcArgs = ["-m", "my_coding_agent.rpc_server", "-w", workspace];
-    if (this.options.model) {
-      rpcArgs.push("-m", this.options.model);
-    }
-    if (this.options.debug) {
-      rpcArgs.push("-d");
-    }
+    const rpcArgs = ["-m", "mcode.harness.rpc"];
 
     // 1. 优先使用外部显式传入的 Python 解释器
     if (this.options.pythonExecutable) {
@@ -205,6 +198,11 @@ export class PythonKernelClient extends EventEmitter {
       }
     } catch {
       // uv 未安装
+    }
+
+    const probePy315 = spawnSync("python3.15", ["--version"], { stdio: "ignore" });
+    if (probePy315.status === 0) {
+      return { cmd: "python3.15", args: rpcArgs };
     }
 
     // 3. 探测系统 python3
@@ -296,15 +294,15 @@ export class PythonKernelClient extends EventEmitter {
   }
 
   public async prompt(
-    text: string,
+    text: MessageContent,
     onEventOrOptions?: ((event: AgentEvent) => void) | Record<string, unknown>,
-  ): Promise<void> {
-    if (typeof onEventOrOptions === "function") {
-      this.activeEventCallback = onEventOrOptions;
-    } else {
-      this.activeEventCallback = null;
+  ): Promise<Record<string, unknown>> {
+    const callback = typeof onEventOrOptions === "function" && !this.activeEventCallback
+      ? onEventOrOptions : null;
+    if (callback) {
+      this.activeEventCallback = callback;
     }
-    const params: Record<string, unknown> = { text };
+    const params: Record<string, unknown> = typeof text === "string" ? { text } : { message: text };
     if (
       onEventOrOptions &&
       typeof onEventOrOptions === "object" &&
@@ -313,32 +311,35 @@ export class PythonKernelClient extends EventEmitter {
       Object.assign(params, onEventOrOptions);
     }
     try {
-      await this.sendRequest("prompt", params);
+      return await this.sendRequest("prompt", params);
     } finally {
-      this.activeEventCallback = null;
+      if (callback) {
+        this.activeEventCallback = null;
+      }
     }
   }
 
-  public async steer(message: MessageContent): Promise<void> {
-    await this.sendRequest("steer", { message });
+  public steer(message: MessageContent): Promise<Record<string, unknown>> {
+    return this.sendRequest("steer", { message });
   }
 
-  public async followup(message: MessageContent): Promise<void> {
-    await this.sendRequest("followup", { message });
+  public followup(message: MessageContent): Promise<Record<string, unknown>> {
+    return this.sendRequest("followup", { message });
   }
 
-  public async abort(): Promise<void> {
-    await this.sendRequest("abort");
+  public abort(): Promise<Record<string, unknown>> {
+    return this.sendRequest("abort");
   }
 
-  public async clearQueue(): Promise<void> {
-    await this.sendRequest("clear_queue");
+  public clearQueue(): Promise<Record<string, unknown>> {
+    return this.sendRequest("clear_queue");
   }
 
   public async shutdown(): Promise<void> {
     try {
       if (this.child && this.child.stdin) {
         await this.sendRequest("shutdown");
+        this.child?.stdin?.end();
       }
     } catch {
       // 忽略关闭时的异常

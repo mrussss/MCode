@@ -6,6 +6,7 @@ import os
 from collections.abc import AsyncIterator, Iterator
 
 from ..config import Config
+from ..events import ProviderError
 from ..models import Message, Response, StreamChunk
 from .openai import OpenAIProvider, _ToolCallAccumulator
 
@@ -188,6 +189,8 @@ class DeepSeekProvider(OpenAIProvider):
                 await stream.close()
             elif hasattr(stream, "response") and hasattr(stream.response, "aclose"):
                 await stream.response.aclose()
+        if final_finish_reason is None:
+            raise ProviderError("DeepSeek stream ended without a finish reason", transient=True)
         tool_calls = accumulator.finish()
         reasoning = "".join(reasoning_parts) if reasoning_parts else None
         final_response = Response(

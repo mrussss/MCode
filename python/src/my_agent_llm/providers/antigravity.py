@@ -16,6 +16,8 @@ from ..auth.antigravity import (
     AntigravityAuthResolver,
 )
 from ..config import Config
+from ..events import ProviderError
+from ..stream import closing_stream
 from ..models import Message, Response, StreamChunk, ToolCall
 from .openai import OpenAIProvider
 
@@ -104,11 +106,17 @@ class AntigravityProvider(OpenAIProvider):
         self.project_id = os.environ.get("ANTIGRAVITY_PROJECT_ID", "aicode-consumers")
         if not api_key:
             try:
-                creds = self.auth_resolver.get_valid_credentials()
-                api_key = creds.access_token
-                self.project_id = creds.project_id
+                if config.max_retries == 0:
+                    # Defer any network refresh to the cancellable async request.
+                    creds = self.auth_resolver.resolve_credentials()
+                else:
+                    creds = self.auth_resolver.get_valid_credentials()
+                if creds is not None:
+                    api_key = creds.access_token
+                    self.project_id = creds.project_id
             except Exception:
-                api_key = "placeholder_token"  # noqa: S105
+                pass
+            api_key = api_key or "placeholder_token"  # noqa: S105
 
         config = config.model_copy(
             update={
@@ -168,6 +176,7 @@ class AntigravityProvider(OpenAIProvider):
                     if part["type"] == "text"
                     else {"inlineData": {"mimeType": part["mime_type"], "data": part["data"]}}
                     for part in msg.content
+                    if part["type"] == "text" or part.get("data")
                 ]
             if msg.role == "system":
                 if msg.text_content:
@@ -365,15 +374,18 @@ class AntigravityProvider(OpenAIProvider):
         **kwargs,
     ) -> AsyncIterator[StreamChunk]:
         if self._is_mock:
-            async for chunk in super().achat_stream(messages, model=model, tools=tools, **kwargs):
-                yield chunk
+            async with closing_stream(super().achat_stream(
+                messages, model=model, tools=tools, **kwargs,
+            )) as stream:
+                async for chunk in stream:
+                    yield chunk
             return
 
         # 1. 解析最新凭据
         access_token = self.config.api_key
         project_id = self.project_id
         try:
-            creds = self.auth_resolver.get_valid_credentials()
+            creds = await self.auth_resolver.aget_valid_credentials()
             access_token = creds.access_token
             project_id = creds.project_id or project_id
         except Exception as exc:
@@ -404,100 +416,126 @@ class AntigravityProvider(OpenAIProvider):
         }
 
         # 4. 遍历多候选端点容灾发起 SSE 流式调用 (对标 pi-antigravity)
-        endpoints = (
-            [self.base_url]
-            if (self.base_url and self.base_url != DEFAULT_ANTIGRAVITY_ENDPOINT)
-            else ENDPOINT_CANDIDATES
-        )
+        # With agent-managed retries, use the configured endpoint exactly once.
+        if self.config.max_retries == 0 or self.base_url != DEFAULT_ANTIGRAVITY_ENDPOINT:
+            endpoints = [self.base_url]
+        else:
+            endpoints = ENDPOINT_CANDIDATES
 
         timeout = kwargs.get("timeout", self.config.timeout or 60.0)
         async with httpx.AsyncClient(timeout=timeout) as http_client:
-            resp = None
-            for ep in endpoints:
-                url = f"{ep}/v1internal:streamGenerateContent?alt=sse"
+            for index, endpoint in enumerate(endpoints):
+                request = http_client.build_request(
+                    "POST", f"{endpoint}/v1internal:streamGenerateContent?alt=sse",
+                    headers=headers, json=payload,
+                )
+                last_endpoint = index == len(endpoints) - 1
                 try:
-                    r = await http_client.post(url, headers=headers, json=payload)
-                    if r.status_code == 200:
-                        resp = r
-                        break
-                    if r.status_code in (429, 500, 502, 503, 504):
-                        resp = r
+                    response = await http_client.send(request, stream=True)
+                except httpx.TransportError:
+                    if last_endpoint:
+                        raise
+                    continue
+                try:
+                    if not last_endpoint and response.status_code in (429, 500, 502, 503, 504):
                         continue
-                    resp = r
-                    break
-                except Exception:
-                    continue
+                    if not response.is_success:
+                        try:
+                            response.raise_for_status()
+                        except httpx.HTTPStatusError as error:
+                            failure = ProviderError.from_exception(error)
+                            # Bounded diagnostic text distinguishes quota exhaustion from throttling.
+                            detail = ""
+                            try:
+                                async with asyncio.timeout(1), closing_stream(response.aiter_bytes(4096)) as body:
+                                    detail_bytes = await anext(body, b"")
+                                    detail = detail_bytes.decode("utf-8", errors="replace")
+                            except (TimeoutError, httpx.TransportError):
+                                pass
+                            raise ProviderError(
+                                f"{failure}: {detail}" if detail else str(failure),
+                                status_code=failure.status_code, retry_after=failure.retry_after,
+                            ) from error
+                    async with closing_stream(self._stream_response(response)) as stream:
+                        async for chunk in stream:
+                            yield chunk
+                    return
+                finally:
+                    await response.aclose()
 
-            if resp is None or resp.status_code != 200:
-                err_text = resp.text[:300] if resp else "Connection error"
-                raise RuntimeError(f"Antigravity request failed ({resp.status_code if resp else 'error'}): {err_text}")
+    async def _stream_response(self, response: httpx.Response) -> AsyncIterator[StreamChunk]:
+        # 5. 解析 SSE 响应并实时产出 StreamChunk
+        prompt_tokens = 0
+        completion_tokens = 0
+        cached_tokens = 0
+        thought_tokens = 0
+        total_tokens = 0
+        finish_reason = None
+        tool_calls: list[ToolCall] = []
 
-            # 5. 解析 SSE 响应并实时产出 StreamChunk
-            prompt_tokens = 0
-            completion_tokens = 0
-            cached_tokens = 0
-            thought_tokens = 0
-            total_tokens = 0
-            finish_reason = None
-            tool_calls: list[ToolCall] = []
+        async for line in response.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data_str = line[5:].strip()
+            if not data_str:
+                continue
+            if data_str == "[DONE]":
+                finish_reason = finish_reason or "stop"
+                break
+            try:
+                data = json.loads(data_str)
+            except json.JSONDecodeError as error:
+                raise ProviderError("Invalid Antigravity SSE payload", transient=True) from error
 
-            for line in resp.text.splitlines():
-                if not line.startswith("data:"):
-                    continue
-                data_str = line[5:].strip()
-                if not data_str:
-                    continue
-                try:
-                    data = json.loads(data_str)
-                except Exception:
-                    continue
+            response_data = data.get("response", {})
+            usage_meta = response_data.get("usageMetadata")
+            if usage_meta:
+                prompt_tokens = usage_meta.get("promptTokenCount", 0)
+                cached_tokens = usage_meta.get("cachedContentTokenCount", 0)
+                thought_tokens = usage_meta.get("thoughtsTokenCount", 0)
+                completion_tokens = usage_meta.get("candidatesTokenCount", 0) + thought_tokens
+                total_tokens = usage_meta.get("totalTokenCount", 0)
 
-                response_data = data.get("response", {})
-                usage_meta = response_data.get("usageMetadata")
-                if usage_meta:
-                    prompt_tokens = usage_meta.get("promptTokenCount", 0)
-                    cached_tokens = usage_meta.get("cachedContentTokenCount", 0)
-                    thought_tokens = usage_meta.get("thoughtsTokenCount", 0)
-                    completion_tokens = usage_meta.get("candidatesTokenCount", 0) + thought_tokens
-                    total_tokens = usage_meta.get("totalTokenCount", 0)
+            candidates = response_data.get("candidates", [])
+            for cand in candidates:
+                if cand.get("finishReason"):
+                    finish_reason = cand["finishReason"]
+                parts = cand.get("content", {}).get("parts", [])
+                for p in parts:
+                    if p.get("thought"):
+                        yield StreamChunk(
+                            content="",
+                            metadata={"reasoning_content": p.get("text", "")},
+                        )
+                    elif "text" in p:
+                        yield StreamChunk(content=p["text"])
+                    elif "functionCall" in p:
+                        fn = p["functionCall"]
+                        call_id = str(fn.get("id") or f"call_{uuid.uuid4().hex}")
+                        tc = ToolCall(
+                            id=call_id,
+                            name=fn.get("name", ""),
+                            args=fn.get("args", {}),
+                        )
+                        tool_calls.append(tc)
+                        yield StreamChunk(content="", tool_calls=[tc])
 
-                candidates = response_data.get("candidates", [])
-                for cand in candidates:
-                    if cand.get("finishReason"):
-                        finish_reason = cand["finishReason"]
-                    parts = cand.get("content", {}).get("parts", [])
-                    for p in parts:
-                        if p.get("thought"):
-                            yield StreamChunk(
-                                content="",
-                                metadata={"reasoning_content": p.get("text", "")},
-                            )
-                        elif "text" in p:
-                            yield StreamChunk(content=p["text"])
-                        elif "functionCall" in p:
-                            fn = p["functionCall"]
-                            call_id = f"call_{uuid.uuid4().hex[:8]}"
-                            tc = ToolCall(
-                                id=call_id,
-                                name=fn.get("name", ""),
-                                args=fn.get("args", {}),
-                            )
-                            tool_calls.append(tc)
-                            yield StreamChunk(content="", tool_calls=[tc])
+        if finish_reason is None and self.config.max_retries == 0:
+            raise ProviderError("Antigravity stream ended without a finish reason", transient=True)
 
-            # 最终块携带完整 Usage
-            usage_dict: dict[str, Any] = {
-                "prompt_tokens": max(0, prompt_tokens - cached_tokens),
-                "completion_tokens": completion_tokens,
-                "total_tokens": total_tokens,
-            }
-            if cached_tokens > 0:
-                usage_dict["cache_read_tokens"] = cached_tokens
-            if thought_tokens > 0:
-                usage_dict["reasoning_tokens"] = thought_tokens
-            yield StreamChunk(
-                content="",
-                finish_reason=finish_reason or "stop",
-                usage=usage_dict,
-                tool_calls=tool_calls if tool_calls else None,
-            )
+        # 最终块携带完整 Usage
+        usage_dict: dict[str, Any] = {
+            "prompt_tokens": max(0, prompt_tokens - cached_tokens),
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+        }
+        if cached_tokens > 0:
+            usage_dict["cache_read_tokens"] = cached_tokens
+        if thought_tokens > 0:
+            usage_dict["reasoning_tokens"] = thought_tokens
+        yield StreamChunk(
+            content="",
+            finish_reason=finish_reason or "stop",
+            usage=usage_dict,
+            tool_calls=tool_calls if tool_calls else None,
+        )

@@ -81,12 +81,13 @@ class Provider(ABC):
         默认实现：使用 StreamAccumulator 包装底层 achat_stream 原始流。
         """
         from ..stream import (  # pyright: ignore[reportMissingImports]
-            StreamAccumulator,
+            StreamAccumulator, closing_stream,
         )
 
         acc = StreamAccumulator()
-        async for ev in acc.stream(
+        async with closing_stream(acc.stream(
             self.achat_stream(messages, model=model, tools=tools, **kwargs),
-            signal=signal,
-        ):
-            yield ev
+            signal=signal, require_terminal=True,
+        )) as stream:
+            async for event in stream:
+                yield event

@@ -260,31 +260,24 @@ async def test_antigravity_achat_stream_endpoint_5xx_failover(monkeypatch):
     """当首个候选端点报 503 时，应容灾重试下一个端点。"""
     import httpx
 
+    monkeypatch.setattr(
+        "my_agent_llm.providers.antigravity.AntigravityAuthResolver.resolve_credentials", lambda self: None,
+    )
     calls = []
 
-    async def mock_post(url, headers=None, json=None):
-        calls.append(url)
+    def reply(request):
+        calls.append(request.url)
         if len(calls) == 1:
-            return SimpleNamespace(status_code=503, text="Service Unavailable")
-        return SimpleNamespace(
-            status_code=200,
+            return httpx.Response(503, text="Service Unavailable")
+        return httpx.Response(
+            200,
             text='data: {"response": {"candidates": [{"content": {"parts": [{"text": "recovered"}]}}]}}\n\n',
         )
 
-    class MockAsyncClient:
-        def __init__(self, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc_val, exc_tb):
-            pass
-
-        async def post(self, url, headers=None, json=None):
-            return await mock_post(url, headers=headers, json=json)
-
-    monkeypatch.setattr(httpx, "AsyncClient", MockAsyncClient)
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(reply), **kwargs,
+    ))
 
     cfg = Config(provider="antigravity", model="gemini-3.8-flash", api_key="ya29.test")
     provider = AntigravityProvider(cfg)

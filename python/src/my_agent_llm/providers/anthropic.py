@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Iterator
 import anthropic
 
 from ..config import Config
+from ..events import ProviderError
 from ..models import Message, Response, StreamChunk, ToolCall
 from ._base import Provider
 
@@ -47,6 +48,7 @@ class AnthropicProvider(Provider):
                         "source": {"type": "base64", "media_type": part["mime_type"], "data": part["data"]},
                     }
                     for part in msg.content
+                    if part["type"] == "text" or part.get("data")
                 ]
             )
             if msg.role == "system":
@@ -98,6 +100,7 @@ class AnthropicProvider(Provider):
                 tool_result_item = {
                     "type": "tool_result",
                     "tool_use_id": msg.metadata.get("tool_call_id"),
+                    **({"is_error": True} if msg.metadata.get("is_error") else {}),
                     "content": message_content,
                 }
                 if anthropic_messages and anthropic_messages[-1]["role"] == "user":
@@ -298,6 +301,8 @@ class AnthropicProvider(Provider):
             async for text in stream.text_stream:
                 yield StreamChunk(content=text, finish_reason=None)
             final = await stream.get_final_message()
+            if final.stop_reason is None:
+                raise ProviderError("Anthropic stream ended without a stop reason", transient=True)
             tool_calls = self._extract_tool_calls(final.content)
             reasoning = self._extract_reasoning(final.content)
             usage = self._extract_usage(final)

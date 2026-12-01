@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+
+import { EventTranslator } from "../dist/bridge/event-translator.js";
+import { KernelBridge } from "../dist/bridge/kernel-bridge.js";
+import { PythonKernelClient } from "../dist/client.js";
+
+function sendDelta(response, content, finish = null) {
+  const data = {
+    id: "completion",
+    object: "chat.completion.chunk",
+    created: 1,
+    model: "test-model",
+    choices: [{ index: 0, delta: { content }, finish_reason: finish }],
+  };
+  response.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+function text(event) {
+  return event.message.content.filter((block) => block.type === "text").map((block) => block.text).join("");
+}
+
+test("the terminal translator drops stale deltas and clears discarded attempts", () => {
+  const translator = new EventTranslator();
+  translator.translate({ type: "message_start", attempt_id: 1 });
+  translator.translate({ type: "message_update", attempt_id: 1, delta: "abandoned" });
+  assert.equal(text({ message: translator.getCurrentAssistantMessage() }), "abandoned");
+  const discarded = translator.translate({ type: "message_end", attempt_id: 1, status: "discarded" });
+  assert.equal(discarded.attemptId, 1);
+  assert.equal(text(discarded), "");
+  assert.equal(translator.getCurrentAssistantMessage(), null);
+
+  translator.translate({ type: "message_start", attempt_id: 2 });
+  assert.equal(translator.translate({ type: "message_update", attempt_id: 1, delta: "late" }), null);
+  assert.equal(translator.translate({ type: "message_end", attempt_id: 1, status: "discarded" }), null);
+  const current = translator.translate({ type: "message_update", attempt_id: 2, delta: "fresh" });
+  assert.equal(text(current), "fresh");
+});
+
+test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE stream", { timeout: 15000 }, async (t) => {
+  const seenRequests = [];
+  let cancelledConnectionClosed;
+  const cancellationClosed = new Promise((resolve) => { cancelledConnectionClosed = resolve; });
+
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    seenRequests.push(JSON.parse(raw));
+    if (seenRequests.length === 2) {
+      response.writeHead(503, { "content-type": "application/json", "retry-after": "0" });
+      response.end(JSON.stringify({ error: { message: "Service unavailable" } }));
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    if (seenRequests.length === 1) {
+      sendDelta(response, "discard this");
+      response.end(); // EOF without a provider finish reason.
+    } else if (seenRequests.length === 3) {
+      sendDelta(response, "final answer", "stop");
+      response.end("data: [DONE]\n\n");
+    } else {
+      response.on("close", cancelledConnectionClosed);
+      sendDelta(response, "waiting");
+    }
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const env = {
+    MCODE_PROVIDER: "openai",
+    MCODE_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+    MCODE_API_KEY: "local-test-key",
+    NO_PROXY: "127.0.0.1",
+  };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const pythonProject = fileURLToPath(new URL("../../python/", import.meta.url));
+  const client = new PythonKernelClient({ model: "test-model", pythonProject });
+  const bridge = new KernelBridge(client);
+  const translator = bridge.translator;
+  const events = [];
+  let waiting;
+  const reachedWaiting = new Promise((resolve) => { waiting = resolve; });
+  const unsubscribe = bridge.subscribe((event) => {
+    events.push({ event, pending: translator.getCurrentAssistantMessage() });
+    if (event.type === "message_update" && text(event) === "waiting") waiting();
+  });
+  const clientErrors = [];
+  client.on("error", (error) => clientErrors.push(error));
+  t.after(async () => {
+    unsubscribe();
+    await client.shutdown();
+  });
+
+  assert.equal((await client.start()).model, "test-model");
+  assert.equal((await bridge.prompt("first")).status, "completed");
+  assert.equal(seenRequests.length, 3);
+  assert.ok(seenRequests.every(({ messages }) => messages.length === 1 && messages[0].content === "first"));
+  const attemptEnds = events.filter(({ event }) => event.type === "message_end");
+  assert.deepEqual(attemptEnds.map(({ event }) => [event.attemptId, event.status, text(event)]), [
+    [1, "discarded", ""], [2, "discarded", ""], [3, "committed", "final answer"],
+  ]);
+  assert.ok(attemptEnds.every(({ pending }) => pending === null));
+  assert.equal(events.filter(({ event }) => event.type === "auto_retry_start").length, 1);
+  assert.equal(events.filter(({ event }) => event.type === "auto_retry_end").length, 1);
+
+  const second = bridge.prompt("second");
+  await reachedWaiting;
+  assert.deepEqual(await bridge.steer("discard queued steering"), { queued: true });
+  assert.deepEqual(await bridge.followUp("discard queued follow-up"), { queued: true });
+  assert.deepEqual(await bridge.abort(), { aborted: true });
+  assert.equal((await second).status, "cancelled");
+  await cancellationClosed;
+  assert.equal(seenRequests.length, 4);
+  assert.deepEqual((await bridge.getSessionHistory()).messages.map((message) => message.content), [
+    "first", "final answer", "second",
+  ]);
+  assert.deepEqual(clientErrors, []);
+});

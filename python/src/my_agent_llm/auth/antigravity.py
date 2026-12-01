@@ -117,8 +117,8 @@ class AntigravityAuthResolver:
         except Exception:
             return True
 
-    def refresh(self, creds: AntigravityCredentials) -> AntigravityCredentials:
-        """向 Google OAuth 端点发起刷新请求换取新 token 并持久化写回。"""
+    @staticmethod
+    def _refresh_payload(creds: AntigravityCredentials) -> dict[str, str]:
         if not creds.refresh_token:
             raise RuntimeError("Cannot refresh Antigravity token: missing refresh_token.")
 
@@ -127,17 +127,21 @@ class AntigravityAuthResolver:
         if not client_id or not client_secret:
             raise RuntimeError("Cannot refresh Antigravity token: missing client_id/client_secret in auth.json or env.")
 
-        payload = {
+        return {
             "client_id": client_id,
             "client_secret": client_secret,
             "refresh_token": creds.refresh_token,
             "grant_type": "refresh_token",
         }
-        res = httpx.post(GOOGLE_OAUTH_TOKEN_URL, data=payload, timeout=15.0)
-        if res.status_code != 200:
-            raise RuntimeError(f"Failed to refresh Antigravity token: {res.status_code} {res.text}")
 
-        data = res.json()
+    @staticmethod
+    def _store_refreshed(
+        creds: AntigravityCredentials, response: httpx.Response, payload: dict[str, str],
+    ) -> AntigravityCredentials:
+        if response.status_code != 200:
+            raise RuntimeError(f"Failed to refresh Antigravity token: {response.status_code} {response.text}")
+
+        data = response.json()
         new_access = data["access_token"]
         expires_in = data.get("expires_in", 3600)
         try:
@@ -152,8 +156,8 @@ class AntigravityAuthResolver:
             project_id=creds.project_id,
             email=creds.email,
             auth_file_path=creds.auth_file_path,
-            client_id=client_id,
-            client_secret=client_secret,
+            client_id=payload["client_id"],
+            client_secret=payload["client_secret"],
         )
 
         # 写回持久化文件
@@ -182,16 +186,42 @@ class AntigravityAuthResolver:
 
         return updated_creds
 
-    def get_valid_credentials(self) -> AntigravityCredentials:
-        """获取有效凭据。优先直接使用 auth.json 凭据；若过期且配置了密钥则自动刷新。"""
+    def refresh(self, creds: AntigravityCredentials) -> AntigravityCredentials:
+        """向 Google OAuth 端点发起刷新请求换取新 token 并持久化写回。"""
+        payload = self._refresh_payload(creds)
+        response = httpx.post(GOOGLE_OAUTH_TOKEN_URL, data=payload, timeout=15.0)
+        return self._store_refreshed(creds, response, payload)
+
+    def _current_credentials(self) -> AntigravityCredentials:
         creds = self.resolve_credentials()
         if not creds:
             raise RuntimeError(
                 f"No Antigravity credentials found. Please ensure {self.pi_auth_path} exists or set ANTIGRAVITY_ACCESS_TOKEN."
             )
-        client_id = creds.client_id or os.environ.get("GOOGLE_OAUTH_CLIENT_ID")
-        client_secret = creds.client_secret or os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET")
-        if self.is_expired(creds) and creds.refresh_token and client_id and client_secret:
+        return creds
+
+    def _should_refresh(self, creds: AntigravityCredentials) -> bool:
+        return bool(
+            self.is_expired(creds) and creds.refresh_token
+            and (creds.client_id or os.environ.get("GOOGLE_OAUTH_CLIENT_ID"))
+            and (creds.client_secret or os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET"))
+        )
+
+    def get_valid_credentials(self) -> AntigravityCredentials:
+        """获取有效凭据。优先直接使用 auth.json 凭据；若过期且配置了密钥则自动刷新。"""
+        creds = self._current_credentials()
+        if self._should_refresh(creds):
             with contextlib.suppress(Exception):
                 creds = self.refresh(creds)
+        return creds
+
+    async def aget_valid_credentials(self) -> AntigravityCredentials:
+        """Refresh OAuth over a cancellable connection for async model calls."""
+        creds = self._current_credentials()
+        if self._should_refresh(creds):
+            with contextlib.suppress(Exception):
+                payload = self._refresh_payload(creds)
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    response = await client.post(GOOGLE_OAUTH_TOKEN_URL, data=payload)
+                creds = self._store_refreshed(creds, response, payload)
         return creds
