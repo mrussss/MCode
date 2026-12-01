@@ -1,3 +1,6 @@
+export * from "./bridge/event-translator.js";
+export * from "./bridge/kernel-bridge.js";
+export * from "./client.js";
 export * from "./components/assistant-message.js";
 export * from "./components/compaction-summary-message.js";
 export * from "./components/custom-editor.js";
@@ -9,5 +12,5 @@ export * from "./components/tool-execution.js";
 export * from "./components/user-message.js";
 export * from "./interactive/chat-viewport.js";
 export * from "./interactive/tui-renderer.js";
-export type { MessageContent, MessageContentBlock } from "./message-content.js";
+export * from "./protocol.js";
 export * from "./theme/theme.js";
