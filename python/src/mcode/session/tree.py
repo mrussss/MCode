@@ -80,8 +80,10 @@ class SessionTree:
                 require(self.running is None, "Branch created during a run")
                 require(record.branch_id not in self.branches, "Duplicate branch ID")
                 parent = self.branches.get(record.parent_branch_id)
-                require(parent is not None and record.from_entry_id in
-                        {entry.entry_id for entry in self.path(parent.head_entry_id)}, "Invalid fork origin")
+                source = self.entries.get(record.from_entry_id)
+                require(parent is not None and source is not None and (
+                    source.branch_id == parent.branch_id or source in self.path(parent.head_entry_id)
+                ), "Invalid fork origin")
             case BranchHeadMoved() | ActiveBranchChanged():
                 require(self.running is None and record.branch_id in self.branches, "Invalid branch change")
                 if isinstance(record, BranchHeadMoved):
