@@ -40,7 +40,8 @@ Harness waits for durable User, Assistant and Tool Result commits. Assistant
 tool requests are committed before dispatch. Parallel result commits follow
 the original call order. Context is prepared for every model attempt, including
 retries, and Usage feeds calibration before the next request. Hook overrides
-are checked as temporary views.
+that edit conversation messages are checked as temporary views. Hook changes
+to system or developer instructions retain the active branch summary.
 
 For a persistent Session, Steering stays in the current run and queued
 Follow-up starts a new run after the prior run reaches its durable terminal
@@ -85,3 +86,7 @@ A local run with 10,000 messages measured a median single append of 5.283 ms
 and a p95 of 7.375 ms. The batch append took 35.798 ms, a full writable reopen
 took 195.080 ms, and history tree replay took 43.030 ms. Individual appends
 and the batch both included a file sync. Timings reflect the local filesystem.
+
+A follow-up comparison on the same clean 10,000-message log measured writable
+open at 199.89 ms before removing the second JSON parse and 164.78 ms after.
+Each figure is the median of eight opens after one warm-up.

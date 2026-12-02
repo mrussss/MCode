@@ -10,6 +10,8 @@ from filelock import FileLock, Timeout
 from .errors import SessionBusyError, SessionCorruptionError, SessionNotFoundError, SessionPersistenceError
 from .models import TailRecovered, new_id
 
+type DamagedTail = tuple[int, bytes, str]
+
 
 def sync_directory(path: Path) -> None:
     if os.name == "posix":
@@ -85,7 +87,7 @@ class JsonlSessionStorage:
         if self._closed or self._poisoned:
             raise SessionPersistenceError("Session storage must be reopened")
 
-    def _read(self) -> tuple[list[dict], tuple[int, bytes, str] | None]:
+    def _read(self) -> tuple[list[dict], DamagedTail | None]:
         with self.path.open("rb") as file:
             # A read-only client takes a snapshot of the prefix visible at open.
             data = file.read(os.fstat(file.fileno()).st_size)
@@ -112,37 +114,40 @@ class JsonlSessionStorage:
         return records, None
 
     async def read_all(self) -> list[dict]:
+        records, _ = await self.read_with_tail()
+        return records
+
+    async def read_with_tail(self) -> tuple[list[dict], DamagedTail | None]:
         async with self._guard:
             self._ensure_open()
             try:
-                records, _ = self._read()
-                return records
+                return self._read()
             except FileNotFoundError as error:
                 raise SessionNotFoundError("Session does not exist") from error
             except OSError as error:
                 raise SessionPersistenceError("Could not read the session log") from error
 
-    async def recover_tail(self, session_id: str) -> TailRecovered | None:
-        """Isolate a damaged suffix after the caller has validated the intact prefix."""
+    async def recover_tail(self, session_id: str, tail: DamagedTail) -> TailRecovered:
+        """Isolate the suffix found by the writable open after its replay validates."""
         async with self._guard:
             self._ensure_open()
             if self._lease is None:
                 raise SessionPersistenceError("Session was opened read-only")
             try:
-                _, tail = self._read()
-                if tail is None:
-                    return None
                 offset, data, reason = tail
                 quarantine = self.path.with_suffix(f".{new_id()}.corrupt")
                 marker = TailRecovered(
                     session_id=session_id, reason=reason, offset=offset, quarantine=quarantine.name,
                 )
-                with quarantine.open("xb") as file:
-                    file.write(data)
-                    file.flush()
-                    os.fsync(file.fileno())
-                sync_directory(self.path.parent)
                 with self.path.open("r+b") as file:
+                    file.seek(offset)
+                    if file.read() != data:
+                        raise SessionCorruptionError("Session log changed during tail recovery")
+                    with quarantine.open("xb") as backup:
+                        backup.write(data)
+                        backup.flush()
+                        os.fsync(backup.fileno())
+                    sync_directory(self.path.parent)
                     file.seek(offset)
                     file.write(self._encode(marker.model_dump(mode="json")))
                     file.truncate()

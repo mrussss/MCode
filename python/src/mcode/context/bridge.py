@@ -37,22 +37,20 @@ def bind_history(request: ContextRequest, snapshot: SessionSnapshot | None) -> C
     ]:
         raise ContextHistoryError("Context request does not match the committed branch history")
 
-    positions = {entry.entry_id: index for index, entry in enumerate(snapshot.entries)}
-    for entry in reversed(snapshot.entries):
-        if isinstance(entry, CompactionEntry):
-            source = positions.get(entry.source_head_entry_id, -1)
-            covered = positions.get(entry.covered_through_entry_id, -1)
-            if not 0 <= covered <= source < positions[entry.entry_id]:
-                raise ContextHistoryError("Invalid compaction range on this branch")
-            tail = tuple(message.entry_id for message in messages if covered < positions[message.entry_id] <= source)
-            if tail != entry.retained_tail_entry_ids:
-                raise ContextHistoryError("Invalid compaction tail on this branch")
-            visible = [
-                ContextMessage(message.message, message.entry_id, message.run_id)
-                for message in messages if positions[message.entry_id] > covered and not instruction(message.message)
-            ]
-            return ContextHistory(visible, entry)
+    latest = next((entry for entry in reversed(snapshot.entries) if isinstance(entry, CompactionEntry)), None)
+    if latest is not None:
+        positions = {entry.entry_id: index for index, entry in enumerate(snapshot.entries)}
+        source = positions.get(latest.source_head_entry_id, -1)
+        covered = positions.get(latest.covered_through_entry_id, -1)
+        if not 0 <= covered <= source < positions[latest.entry_id]:
+            raise ContextHistoryError("Invalid compaction range on this branch")
+        remaining = tuple(entry for entry in messages if positions[entry.entry_id] > covered)
+        tail = tuple(entry.entry_id for entry in remaining if positions[entry.entry_id] <= source)
+        if tail != latest.retained_tail_entry_ids:
+            raise ContextHistoryError("Invalid compaction tail on this branch")
+        messages = remaining
+
     return ContextHistory([
         ContextMessage(entry.message, entry.entry_id, entry.run_id)
         for entry in messages if not instruction(entry.message)
-    ])
+    ], latest)

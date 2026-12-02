@@ -266,8 +266,12 @@ async def run_agent_loop(
                             stop_reason, fatal = "blocked", hook.reason or "Model call blocked by hook"
                             return
                         if hook.updated_messages is not None:
+                            history_overridden = (
+                                [message for message in view if message.role not in ("system", "developer")]
+                                != [message for message in hook.updated_messages
+                                    if message.role not in ("system", "developer")]
+                            )
                             view = hook.updated_messages
-                            history_overridden = True
 
                     async def prepare() -> list[Message]:
                         if prepare_context is None:

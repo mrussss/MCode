@@ -1,9 +1,12 @@
+import asyncio
+
 import pytest
 
 from mcode.context.budget import BudgetPolicy
 from mcode.context.builder import ContextMessage, complete_exchanges, fit_tool_outputs, turn_starts
 from mcode.context.errors import ContextBudgetExceeded
 from mcode.context.estimator import TokenEstimator
+from mcode.context.manager import ContextManager
 from mcode.context.models import ContextRequest
 
 
@@ -55,3 +58,20 @@ def test_image_attachment_uses_a_vision_budget_instead_of_base64_text():
     assert 2000 <= count < 2300
     assert estimator.raw(request, [{"role": "user", "content": [{**block, "data": "AX"}]}]) == count
     assert len(block["data"]) == 400_000
+
+
+def test_normal_model_view_measures_input_once():
+    calls = []
+
+    def tokenize(payload):
+        calls.append(payload)
+        return 100
+
+    manager = ContextManager(estimator=TokenEstimator({("test", "model"): tokenize}))
+    request = ContextRequest(
+        model="model", provider="test", system_prompt="instruction",
+        messages=[{"role": "user", "content": "hello"}],
+    )
+    view = asyncio.run(manager.prepare(request))
+    assert len(calls) == 1
+    assert view.raw_estimated_tokens == view.estimated_tokens == 116

@@ -68,10 +68,11 @@ class SessionStore:
             raise SessionNotFoundError("Session does not exist")
         storage = JsonlSessionStorage(path, writer=not read_only)
         try:
-            tree = SessionTree(session_id, decode_records(await storage.read_all()))
+            raw, tail = await storage.read_with_tail()
+            tree = SessionTree(session_id, decode_records(raw))
             if not read_only:
-                marker = await storage.recover_tail(session_id)
-                if marker:
+                if tail is not None:
+                    marker = await storage.recover_tail(session_id, tail)
                     tree.check(marker)
                     tree.apply(marker)
                 interrupted = interrupted_run(tree)

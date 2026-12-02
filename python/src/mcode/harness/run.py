@@ -326,7 +326,8 @@ class Harness:
                 request, session=bound_session, snapshot=snapshot, run_id=run_id,
                 summarizer=summarize if isinstance(self._provider, LLM) and self.context.summarizer is None else None,
             )
-            last_estimate = request, self.context.estimator.raw(request, view.messages)
+            raw = view.raw_estimated_tokens
+            last_estimate = request, raw if raw is not None else self.context.estimator.raw(request, view.messages)
             events: list[Event] = []
             for warning in view.warnings:
                 if warning not in warnings_seen:

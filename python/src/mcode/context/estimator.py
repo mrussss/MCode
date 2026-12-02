@@ -84,7 +84,10 @@ class TokenEstimator:
             raise ContextEstimationError("Could not estimate the model request") from error
 
     def estimate(self, request: ContextRequest, messages: list[dict]) -> int:
-        return math.ceil(self.raw(request, messages) * self._factor.get((request.provider, request.model), 1))
+        return self.adjusted(request, self.raw(request, messages))
+
+    def adjusted(self, request: ContextRequest, raw: int) -> int:
+        return math.ceil(raw * self._factor.get((request.provider, request.model), 1))
 
     def calibrate(self, request: ContextRequest, usage: dict, raw_estimate: int) -> None:
         key = (request.provider, request.model)

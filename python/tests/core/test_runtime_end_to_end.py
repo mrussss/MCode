@@ -10,9 +10,10 @@ import openai
 from mcode.context import ContextManager
 from mcode.context.compaction import SUMMARY_FIELDS
 from mcode.core.events import ContextCompacted, MessageEnd
+from mcode.core.hooks import BeforeModelCallHook, HookRegistry, HookResult
 from mcode.harness.run import Harness, RunStatus
 from mcode.session import SessionStore
-from my_agent_llm import LLM, Config
+from my_agent_llm import LLM, Config, Message
 
 from .test_harness_session import Allow, Provider, response
 from .test_provider_integration import sse
@@ -114,10 +115,15 @@ def test_summary_reopens_and_branches_keep_separate_records(tmp_path):
             for branch, label in ((main, "first branch"), (alternate, "second branch")):
                 await reopened.switch_branch(branch.branch_id)
                 provider = Provider(response("continued"))
-                harness = Harness(provider, permission_gate=Allow(), context_window=1000, max_output_tokens=90)
+                hooks = HookRegistry()
+                hooks.register(BeforeModelCallHook, lambda hook: HookResult(
+                    updated_messages=[Message(role="system", content="Hook instructions"), *hook.messages],
+                ))
+                harness = Harness(provider, permission_gate=Allow(), hooks=hooks, context_window=1000, max_output_tokens=90)
                 result = await harness.run(session=reopened, prompt="continue")
                 assert result.state.status == RunStatus.COMPLETED
-                assert label in provider.requests[0][0].content
+                assert provider.requests[0][0].content == "Hook instructions"
+                assert label in provider.requests[0][1].content
                 assert len((await reopened.get_history()).messages) == 6
 
     asyncio.run(exercise())
