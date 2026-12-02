@@ -135,10 +135,22 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
 
   const initial = await client.start();
   assert.equal(initial.model, "test-model");
+  assert.equal(initial.mode, "review");
+  assert.deepEqual(await client.start(), initial);
+  const invalidClient = new PythonKernelClient({
+    model: "test-model", workspace: join(sessionDir, "missing"), pythonProject,
+  });
+  t.after(() => invalidClient.shutdown());
+  await assert.rejects(invalidClient.start(), /Invalid workspace directory/);
+  await assert.rejects(invalidClient.start(), /Invalid workspace directory/);
   assert.match(initial.session_id, /^[\da-f-]{36}$/);
   assert.equal((await bridge.prompt("first")).status, "completed");
   assert.equal(seenRequests.length, 3);
-  assert.ok(seenRequests.every(({ messages }) => messages.length === 1 && messages[0].content === "first"));
+  assert.ok(seenRequests.every(({ messages }) => (
+    messages.length === 2 && messages[0].role === "system" && messages[1].content === "first"
+  )));
+  assert.deepEqual(seenRequests[0].tools.map(({ function: tool }) => tool.name).sort(),
+    ["bash", "edit", "ls", "read", "search", "write"]);
   const attemptEnds = events.filter(({ event }) => event.type === "message_end");
   assert.deepEqual(attemptEnds.map(({ event }) => [event.attemptId, event.status, text(event)]), [
     [1, "discarded", ""], [2, "discarded", ""], [3, "committed", "final answer"],
@@ -175,7 +187,7 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     assert.equal((await resumedBridge.listBranches()).active_branch_id, initial.branch.branch_id);
     assert.equal((await resumedBridge.switchBranch(fork.branch_id)).messages.length, 2);
     assert.equal((await resumedBridge.prompt("resuming")).final_text, "resumed answer");
-    assert.deepEqual(seenRequests.at(-1).messages.map(({ content }) => content), [
+    assert.deepEqual(seenRequests.at(-1).messages.filter(({ role }) => role !== "system").map(({ content }) => content), [
       "first", "final answer", "resuming",
     ]);
     assert.equal((await resumedBridge.getSessionHistory(initial.branch.branch_id)).messages.length, 3);

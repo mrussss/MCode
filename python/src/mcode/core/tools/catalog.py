@@ -21,7 +21,7 @@ class ToolResult:
     error_code: str | None = None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, weakref_slot=True)
 class ToolExecutionContext:
     tool_call_id: str
     cancellation_token: CancellationToken

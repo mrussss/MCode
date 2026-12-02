@@ -118,7 +118,7 @@ def test_rpc_injects_only_discovered_skill_metadata(tmp_path, monkeypatch):
         assert "Existing system instructions" in messages[0].content
         assert str(path) in messages[0].content and "<name>lint</name>" in messages[0].content
         assert "PRIVATE_BODY" not in messages[0].content
-        assert not kernel._harness.tools.list()
+        assert {tool.name for tool in kernel._harness.tools.list()} == {"read", "write", "edit", "ls", "search", "bash"}
         await kernel._shutdown()
 
     asyncio.run(exercise())

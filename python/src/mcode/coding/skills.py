@@ -139,13 +139,24 @@ class SkillManager:
         except (OSError, ValueError, yaml.YAMLError, RecursionError) as error:
             raise ValueError(f"Could not load skill {name!r}: {error}") from error
 
-    def format_prompt(self) -> str:
+    def format_prompt(self, *, max_bytes: int | None = None) -> str:
         if not self._skills:
             return ""
-        lines = ["<available_skills>"]
+        opening, closing = "<available_skills>", "</available_skills>"
+        marker = "<!-- Additional skills omitted from the prompt. -->"
+        remaining = None if max_bytes is None else max_bytes - len(opening) - len(closing) - len(marker) - 3
+        if remaining is not None and remaining < 0:
+            return ""
+        lines = [opening]
         for skill in self._skills.values():
-            lines.append(
+            line = (
                 f"  <skill><name>{escape(skill.name)}</name><description>{escape(skill.description)}</description>"
                 f"<location>{escape(str(skill.path))}</location></skill>"
             )
-        return "\n".join([*lines, "</available_skills>"])
+            if remaining is not None:
+                remaining -= len(line.encode("utf-8")) + 1
+                if remaining < 0:
+                    lines.append(marker)
+                    break
+            lines.append(line)
+        return "\n".join([*lines, closing])

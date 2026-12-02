@@ -35,10 +35,14 @@ export interface SessionMessage {
   };
 }
 
+export type CodingPermissionMode = "review" | "autonomous";
+
 export interface InitializeResult {
   status: string;
   workspace: string;
   model: string;
+  mode: CodingPermissionMode;
+  permission_warning?: string;
   session_id?: string;
   session_file?: string;
   session_name?: string;
@@ -50,7 +54,7 @@ export interface InitializeResult {
 export interface PythonKernelClientOptions {
   workspace?: string;
   model?: string;
-  mode?: string;
+  mode?: CodingPermissionMode;
   pythonExecutable?: string;
   /** 包含 Python 后端项目和 src/ 目录的路径。 */
   pythonProject?: string;
@@ -69,6 +73,7 @@ export interface PythonKernelClientOptions {
 export class PythonKernelClient extends EventEmitter {
   private child: ChildProcess | null = null;
   private nextId = 1;
+  private initialization: Promise<InitializeResult> | null = null;
   private pendingRequests = new Map<
     number | string,
     { resolve: (value: unknown) => void; reject: (error: Error) => void }
@@ -81,12 +86,8 @@ export class PythonKernelClient extends EventEmitter {
   }
 
   public async start(): Promise<InitializeResult> {
-    if (this.child) {
-      return {
-        status: "ok",
-        workspace: this.options.workspace || process.cwd(),
-        model: this.options.model || "default",
-      };
+    if (this.initialization) {
+      return this.initialization;
     }
 
     const workspace = path.resolve(this.options.workspace || process.cwd());
@@ -102,7 +103,7 @@ export class PythonKernelClient extends EventEmitter {
       path.join(pythonProject, "src") +
       (process.env.PYTHONPATH ? path.delimiter + process.env.PYTHONPATH : "");
 
-    this.child = spawn(cmd, args, {
+    const child = spawn(cmd, args, {
       stdio: ["pipe", "pipe", "inherit"],
       cwd: pythonProject,
       windowsHide: true,
@@ -114,18 +115,19 @@ export class PythonKernelClient extends EventEmitter {
       },
     });
 
-    if (!this.child.stdout || !this.child.stdin) {
+    this.child = child;
+    if (!child.stdout || !child.stdin) {
       throw new Error(
         "Failed to initialize stdin/stdout pipes for Python kernel.",
       );
     }
 
-    this.child.stdin.on("error", (err: Error) => {
+    child.stdin.on("error", (err: Error) => {
       this.emit("error", err);
     });
 
     this.rl = readline.createInterface({
-      input: this.child.stdout,
+      input: child.stdout,
       terminal: false,
     });
 
@@ -133,8 +135,10 @@ export class PythonKernelClient extends EventEmitter {
       this.handleLine(line);
     });
 
-    this.child.on("exit", (code: number | null, signal: string | null) => {
+    child.on("exit", (code: number | null, signal: string | null) => {
+      if (this.child && this.child !== child) return;
       this.child = null;
+      this.initialization = null;
       this.emit("exit", { code, signal });
       for (const { reject } of this.pendingRequests.values()) {
         reject(
@@ -146,7 +150,8 @@ export class PythonKernelClient extends EventEmitter {
       this.pendingRequests.clear();
     });
 
-    this.child.on("error", (err: Error) => {
+    child.on("error", (err: Error) => {
+      if (this.child !== child) return;
       this.emit("error", err);
       for (const { reject } of this.pendingRequests.values()) {
         reject(
@@ -164,7 +169,7 @@ export class PythonKernelClient extends EventEmitter {
     });
 
     // 初始化内核
-    const res = (await this.sendRequest("initialize", {
+    this.initialization = this.sendRequest<InitializeResult>("initialize", {
       workspace,
       model: this.options.model,
       mode: this.options.mode || "review",
@@ -178,8 +183,11 @@ export class PythonKernelClient extends EventEmitter {
       context_window: this.options.contextWindow,
       max_output_tokens: this.options.maxOutputTokens,
       debug: this.options.debug || false,
-    })) as InitializeResult;
-    return res;
+    }).catch(async (error: unknown) => {
+      if (this.child === child) await this.shutdown();
+      throw error;
+    });
+    return this.initialization;
   }
 
   private resolvePythonCommand(
@@ -349,13 +357,14 @@ export class PythonKernelClient extends EventEmitter {
 
   public async shutdown(): Promise<void> {
     try {
-      if (this.child && this.child.stdin) {
+      if (this.child?.pid && this.child.stdin) {
         await this.sendRequest("shutdown");
         this.child?.stdin?.end();
       }
     } catch {
       // 忽略关闭时的异常
     } finally {
+      this.initialization = null;
       if (this.child) {
         this.child.kill();
         this.child = null;

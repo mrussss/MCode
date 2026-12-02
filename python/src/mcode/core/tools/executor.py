@@ -55,6 +55,8 @@ class ToolExecutor:
             if asyncio.current_task().cancelling():
                 raise
             return failure("cancelled", "Tool cancelled itself")
+        except TimeoutError:
+            return failure("timed_out", "Tool execution timed out")
         except Exception:
             if timeout.expired():
                 return failure("timed_out", "Tool execution timed out")

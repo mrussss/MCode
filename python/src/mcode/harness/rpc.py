@@ -8,7 +8,7 @@ import os
 import re
 import sys
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Thread
@@ -20,7 +20,9 @@ from pydantic import BaseModel
 from my_agent_llm import LLM, Config, Message, MessageContent
 from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
+from mcode.coding.agent import CodingAgent
 from mcode.coding.skills import SkillManager
+from mcode.coding.workspace import Workspace
 from mcode.context.errors import ContextError
 from mcode.core.cancellation import CancellationToken
 from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart
@@ -30,6 +32,7 @@ from mcode.core.tools.dispatcher import PermissionDecision
 from mcode.core.tools.catalog import ToolExecutionContext, ToolRegistry, ToolSpec
 
 from .errors import HarnessError, RunAlreadyActiveError
+from .permissions import PermissionPrompt, ToolPolicy
 from .run import Harness
 from .tasks import TaskInput, task_tool
 from .trace import RunTracer
@@ -62,17 +65,6 @@ _EVENT_TYPES = {
 _EVENT_NAME = re.compile(r"(?<!^)(?=[A-Z])")
 
 
-@dataclass(frozen=True, slots=True)
-class PermissionPrompt:
-    """策略明确选择向终端公开的审批说明。"""
-
-    summary: str
-    target: str | None = None
-
-
-type ToolPolicy = Callable[[ToolSpec, BaseModel], PermissionDecision | PermissionPrompt]
-
-
 class RpcKernel:
     def __init__(
         self, output: TextIO, *, store: SessionStore | None = None, tools: ToolRegistry | None = None,
@@ -82,8 +74,8 @@ class RpcKernel:
         if not math.isfinite(approval_timeout_s) or approval_timeout_s <= 0:
             raise ValueError("Approval timeout must be finite and positive")
         self._output = output
-        self._workspace = str(Path.cwd())
-        self._skills: SkillManager | None = None
+        self._workspace = Workspace()
+        self._coding: CodingAgent | None = None
         self._provider = os.environ.get("MCODE_PROVIDER", "openai")
         self._model = os.environ.get("MCODE_MODEL", "")
         self._harness: Harness | None = None
@@ -106,7 +98,7 @@ class RpcKernel:
     async def authorize(
         self, tool: ToolSpec, args: BaseModel, context: ToolExecutionContext, *, on_waiting: Callable[[], None],
     ) -> PermissionDecision:
-        if self._permission_policy is not None:
+        if self._tools is not None and self._permission_policy is not None:
             decision = self._permission_policy(tool, args)
         elif self._tasks_enabled and self._session is not None and tool.name == "todo" and tool.input_model is TaskInput:
             assert isinstance(args, TaskInput)
@@ -114,6 +106,8 @@ class RpcKernel:
                 PermissionDecision("allow") if args.action == "list"
                 else PermissionPrompt(f"Task list operation: {args.action}", str(args.id) if args.id else None)
             )
+        elif self._tools is None and self._coding is not None:
+            decision = self._coding.policy.authorize(tool, args, context, self._permission_policy)
         else:
             decision = PermissionDecision("deny", "No tool permission policy configured")
         if isinstance(decision, PermissionDecision):
@@ -222,12 +216,13 @@ class RpcKernel:
                 base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
                 max_retries=0,
             ))
-            tools = self._tools
+            if self._coding is None:
+                self._coding = self._assemble_coding(self._workspace, "review")
+            tools = self._coding.tools
             if self._tasks_enabled and self._session is not None:
                 tools = ToolRegistry()
-                if self._tools is not None:
-                    for tool in self._tools.list():
-                        tools.register(tool)
+                for tool in self._coding.tools.list():
+                    tools.register(tool)
                 tools.register(task_tool(self._store.task_path(self._session.session_id)))
             self._harness = Harness(
                 llm, permission_gate=self, tools=tools, observers=(self._event,),
@@ -314,9 +309,14 @@ class RpcKernel:
             raise ValueError("enable_tasks must be a boolean")
         resume = params.get("resume")
         title = self._string(params.get("name"), "name", optional=True)
-        workspace = str(Path(params.get("workspace") or self._workspace).resolve())
+        raw_workspace = self._string(params.get("workspace"), "workspace", optional=True)
+        workspace = Workspace(raw_workspace) if raw_workspace is not None else self._workspace
+        previous_mode = self._coding.policy.mode if self._coding is not None else "review"
+        mode = params.get("mode", previous_mode)
         if resume is not None and type(resume) not in (str, bool):
             raise ValueError("resume must be a session ID or a boolean")
+        rebind = self._coding is None or workspace != self._workspace or mode != previous_mode
+        coding = self._assemble_coding(workspace, mode) if rebind else self._coding
         if params.get("no_session"):
             history = await self._select(None)
         elif isinstance(resume, str):
@@ -332,38 +332,44 @@ class RpcKernel:
             history = await self._select(await self._store.create(title))
         else:
             history = await self._history()
-        self._workspace = workspace
-        self._skills = self._discover_skills()
-        if tasks_enabled != self._tasks_enabled:
-            self._tasks_enabled, self._harness = tasks_enabled, None
-        if (model, context_window, max_output_tokens) != (self._model, self._context_window, self._max_output_tokens):
-            self._model, self._context_window, self._max_output_tokens = model, context_window, max_output_tokens
+        assert coding is not None
+        if not rebind:
+            coding.discover_skills()
+        self._workspace, self._coding = workspace, coding
+        if rebind or (model, context_window, max_output_tokens, tasks_enabled) != (
+            self._model, self._context_window, self._max_output_tokens, self._tasks_enabled,
+        ):
             self._harness = None
-        return {"status": "ok", "workspace": self._workspace, "model": self._model, **history}
+        self._tasks_enabled = tasks_enabled
+        self._model, self._context_window, self._max_output_tokens = model, context_window, max_output_tokens
+        result = {"status": "ok", "workspace": str(workspace.root), "model": model, "mode": mode, **history}
+        if mode == "autonomous" and self._tools is None:
+            warning = "Autonomous mode runs Bash with your account permissions and without OS isolation."
+            logger.warning("%s", warning)
+            result["permission_warning"] = warning
+        return result
 
-    def _discover_skills(self) -> SkillManager:
+    def _assemble_coding(self, workspace: Workspace, mode: str) -> CodingAgent:
         user_root = os.environ.get("MCODE_USER_SKILLS_DIR")
-        skills = SkillManager(
-            Path(user_root) if user_root else Path.home() / ".agents" / "skills",
-            Path(self._workspace) / ".agents" / "skills",
+        return CodingAgent(
+            workspace, mode, tools=self._tools,
+            user_skills=Path(user_root) if user_root else None,
+            extra_instructions=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
         )
-        skills.discover()
-        for diagnostic in skills.diagnostics:
-            logger.warning("Skill discovery: %s", diagnostic)
-        return skills
+
+    @property
+    def _skills(self) -> SkillManager | None:
+        return self._coding.skills if self._coding is not None else None
 
     async def _prompt(self, request_id: int | str, content: MessageContent) -> None:
         try:
             await self._ensure_session()
             harness = self._get_harness()
-            if self._skills is None:
-                self._skills = self._discover_skills()
-            instructions = "\n\n".join(filter(None, (
-                os.environ.get("MCODE_SYSTEM_PROMPT", ""), self._skills.format_prompt(),
-            )))
+            coding = self._coding
+            assert coding is not None
             result = await harness.run(
                 content, session=self._session, messages=self._ephemeral_history,
-                system_prompt=instructions,
+                system_prompt=lambda: coding.system_prompt(harness.tools),
             )
             if self._session is None:
                 self._ephemeral_history = result.messages
@@ -540,8 +546,9 @@ class RpcKernel:
                 case _:
                     self._error(request_id, -32601, "MethodNotFound", "Unknown RPC method")
                     return True
-        except (ValueError, TypeError):
-            self._error(request_id, -32602, "InvalidParameters", "Check the RPC method parameters.")
+        except (ValueError, TypeError) as error:
+            message = str(error) if method == "initialize" else "Check the RPC method parameters."
+            self._error(request_id, -32602, "InvalidParameters", message)
             return True
         except Exception as error:
             self._operation_error(request_id, error)

@@ -26,7 +26,7 @@ class RpcClient:
         return self.result(key)
 
     def result(self, key):
-        return next((record["result"] for record in self.records() if record.get("id") == key), None)
+        return next((record.get("result") for record in self.records() if record.get("id") == key), None)
 
     def records(self):
         return [json.loads(line) for line in self.output.getvalue().splitlines()]

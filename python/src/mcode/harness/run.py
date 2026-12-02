@@ -30,6 +30,7 @@ from .errors import MessageCommitError, RunAlreadyActiveError
 
 logger = logging.getLogger(__name__)
 type Observer = Callable[[Event], None | Awaitable[None]]
+type SystemPrompt = str | Callable[[], str]
 
 
 class RunStatus(StrEnum):
@@ -166,7 +167,7 @@ class Harness:
 
     async def run(
         self, user_input: MessageContent | None = None, *, session: Session | None = None,
-        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: str = "",
+        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: SystemPrompt = "",
         on_event: Observer | None = None,
     ) -> RunResult:
         if self._active is not None:
@@ -204,7 +205,7 @@ class Harness:
 
     async def stream(
         self, user_input: MessageContent | None = None, *, session: Session | None = None,
-        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: str = "",
+        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: SystemPrompt = "",
         on_event: Observer | None = None,
     ) -> AsyncGenerator[Event]:
         """按顺序提供运行事件。关闭生成器会取消尚未完成的运行，并等待其结束。"""
@@ -240,7 +241,7 @@ class Harness:
 
     async def _execute(
         self, token: CancellationToken, queue: MessageQueue, history: list[Message],
-        content: MessageContent, system_prompt: str, observers: tuple[Observer, ...],
+        content: MessageContent, system_prompt: SystemPrompt, observers: tuple[Observer, ...],
         delivery: CancellationToken, session: Session | None,
     ) -> RunResult:
         inputs = [content]
@@ -260,8 +261,9 @@ class Harness:
             try:
                 if session is not None:
                     history = [Message.model_validate(entry.message) for entry in snapshot.messages]
+                instructions = system_prompt() if callable(system_prompt) else system_prompt
                 result = await self._consume(
-                    token, queue, history, inputs, system_prompt, observers, delivery, session,
+                    token, queue, history, inputs, instructions, observers, delivery, session,
                 )
             except Exception as error:
                 queue.close()

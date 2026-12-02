@@ -144,3 +144,28 @@ Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillMan
 从 `python/` 运行 `PYTHONPATH=src .venv/bin/python scripts/benchmark_trace.py`。
 本机模拟每轮 100 个流式增量，各比较 100 个 Run。关闭时 P50 / P95 为 0.440 / 0.609 ms，
 开启时为 0.636 / 1.604 ms。测量包含 Harness 和本地 Trace 写入，使用模拟 Provider。
+
+## Coding Runtime
+
+默认终端入口装配 `read`、`write`、`edit`、`ls`、`search` 和 `bash`。
+`initialize` 接受 `workspace` 和 `mode`，并返回规范化工作区路径和实际模式。
+需要切换目录或模式时，可以在空闲状态再次调用 `initialize`。
+会话恢复使用当前选定的工作区。每次 Run 都读取工作区根目录的
+`AGENTS.md`，并与当前可用工具、Skills 清单及 `MCODE_SYSTEM_PROMPT` 一起生成系统指令。
+
+- `review` 默认允许工作区内的只读文件操作。写入、编辑、Shell 和工作区外的文件操作逐次审批。
+- 显式设置 `autonomous` 后，允许普通 Shell 和工作区内已识别的文件操作。工作区外文件操作仍逐次审批。Shell 以当前账户权限执行，工作目录和审批只提供应用层控制。
+- `search` 优先使用系统 ripgrep，跳过大于 16 MiB 的文件。标准库回退支持字面搜索，并给出范围受限时的部分结果。
+- `read` 每页最多返回 2,000 行和 44 KiB 文本。偏移扫描最多处理 16 MiB。`edit` 支持不超过 1 MiB 的 UTF-8 文件，通过同目录临时文件原子提交。
+- `bash` 在 POSIX 上使用独立进程组，超时默认 120 秒。stdout 和 stderr 各保留至多 7 KiB 原始输出。超时或取消时会清理受控进程组。
+
+本地一次测量使用 512 个约 32 KiB 的文本文件及一个 64 MiB 的超长行文件。
+下表仅计工具本身，Python 峰值增量由 `tracemalloc` 记录，不含子进程内存。
+
+| 场景 | 耗时 | 结果大小 | Python 峰值增量 |
+| --- | ---: | ---: | ---: |
+| 分页读取 64 MiB 文件 | 0.7 ms | 45,199 B | 139.7 KiB |
+| 搜索并返回前 100 条匹配 | 14.4 ms | 2,660 B | 289.1 KiB |
+| Shell 消费 8 MB 输出并保留尾部 | 21.8 ms | 7,216 B | 318.4 KiB |
+
+同一次测量中，从触发取消到 Shell 完成清理约 10.8 ms。含短 `AGENTS.md`、无 Skills 或宿主额外指令的系统提示词为 1,090 B。
