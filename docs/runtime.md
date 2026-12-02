@@ -106,7 +106,8 @@ Runtime 可以通过 `RpcKernel(permission_policy=...)` 提供 Allow、Deny 或 
 任务 JSON 快照在已有会话写锁的生命周期内原子替换。
 
 POSIX 下，新建会话根目录和锁目录使用 `0700`，新建日志和损坏备份使用 `0600`。
-可写打开时会收紧旧日志和默认管理目录。已有自定义根目录保持调用方的权限设置。
+只读列出或打开默认托管会话时，也会收紧已有的默认目录、锁目录、日志和符合命名规范的
+损坏备份。迁移只修改权限元数据。可写打开仍会保护旧日志，已有自定义根目录保持调用方的权限设置。
 
 ## 长会话上下文基准
 
@@ -120,3 +121,26 @@ POSIX 下，新建会话根目录和锁目录使用 `0700`，新建日志和损�
 
 脚本另列历史路径、快照、序列化、分支绑定、工具组检查和预算及模型视图构建的分项测量。
 快照测量包含路径读取。分项独立计时，结果不用于相加。压缩后的快照仍读取完整历史。
+
+## 技能发现和激活
+
+终端内核初始化时扫描 `~/.agents/skills` 和当前工作区的 `.agents/skills`。
+`MCODE_USER_SKILLS_DIR` 可指定用户技能目录。技能目录每个直接子目录可包含
+一个 `SKILL.md`，YAML Frontmatter 必须提供非空的 `name` 和 `description`。
+同名时保留用户技能。发现错误会输出到 stderr，其余技能继续加载。
+
+Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillManager.load(name)`
+读取已发现技能的 Markdown 正文。Frontmatter 上限为 16 KiB，正文加载的文件总上限为
+256 KiB。模型自主激活由后续普通 Read 工具接入。
+
+## Run Trace
+
+设置 `MCODE_TRACE=1` 可在 `~/.mcode/logs/<run-id>.jsonl` 生成诊断记录。
+每个文件保留有序白名单事件和运行汇总。Trace 默认关闭，写入失败时通过 stderr 诊断。
+`attempt_elapsed_ms` 包含模型请求和消息提交，`tool_call_elapsed_ms` 包含工具准备、
+审批、执行和结果处理。耗时从 Observer 收到对应事件时开始观测，Usage 保留 Provider
+原始整数字段。缺少起始事件时耗时为 `null`。
+
+从 `python/` 运行 `PYTHONPATH=src .venv/bin/python scripts/benchmark_trace.py`。
+本机模拟每轮 100 个流式增量，各比较 100 个 Run。关闭时 P50 / P95 为 0.440 / 0.609 ms，
+开启时为 0.636 / 1.604 ms。测量包含 Harness 和本地 Trace 写入，使用模拟 Provider。

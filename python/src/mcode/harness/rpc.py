@@ -32,6 +32,7 @@ from mcode.core.tools.catalog import ToolExecutionContext, ToolRegistry, ToolSpe
 from .errors import HarnessError, RunAlreadyActiveError
 from .run import Harness
 from .tasks import TaskInput, task_tool
+from .trace import RunTracer
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ class RpcKernel:
     def __init__(
         self, output: TextIO, *, store: SessionStore | None = None, tools: ToolRegistry | None = None,
         permission_policy: ToolPolicy | None = None, approval_timeout_s: float = 60.0,
+        tracer: RunTracer | None = None,
     ) -> None:
         if not math.isfinite(approval_timeout_s) or approval_timeout_s <= 0:
             raise ValueError("Approval timeout must be finite and positive")
@@ -97,6 +99,9 @@ class RpcKernel:
         self._permission_policy = permission_policy
         self._approval_timeout_s = approval_timeout_s
         self._approvals: dict[tuple[str, str], tuple[asyncio.Future[PermissionDecision], CancellationToken]] = {}
+        self._tracer = tracer
+        if self._tracer is None and os.environ.get("MCODE_TRACE") == "1":
+            self._tracer = RunTracer(Path.home() / ".mcode" / "logs")
 
     async def authorize(
         self, tool: ToolSpec, args: BaseModel, context: ToolExecutionContext, *, on_waiting: Callable[[], None],
@@ -176,6 +181,9 @@ class RpcKernel:
         }})
 
     def _event(self, event: Event) -> None:
+        state = self._harness.state if self._harness else None
+        if self._tracer is not None and state is not None:
+            self._tracer.observe(event, run_id=state.run_id, session_id=state.session_id, branch_id=state.branch_id)
         name = _EVENT_NAME.sub("_", type(event).__name__).lower()
         payload = asdict(event)
         event_type = _EVENT_TYPES.get(name)
@@ -196,7 +204,6 @@ class RpcKernel:
             payload["error_message"] = "The model request will be retried."
         if isinstance(event, AutoRetryEnd) and event.final_error:
             payload["final_error"] = "The model retry did not succeed."
-        state = self._harness.state if self._harness else None
         self._publish(
             name, payload, event_type=event_type, run_id=state.run_id if state else None,
             session_id=state.session_id if state else None, branch_id=state.branch_id if state else None,
@@ -371,6 +378,9 @@ class RpcKernel:
             self._error(request_id, -32602, "InvalidParameters", "Check the provider, model and context settings.")
         except Exception as error:
             self._operation_error(request_id, error)
+        finally:
+            if self._tracer is not None:
+                self._tracer.close()
 
     def _operation_error(self, request_id: int | str, error: Exception) -> None:
         kind = type(error).__name__
@@ -381,13 +391,17 @@ class RpcKernel:
             self._error(request_id, -32603, "InternalError", "The kernel could not complete the operation.")
 
     async def _shutdown(self) -> None:
-        if self._harness:
-            self._harness.abort("shutdown")
-        if self._prompt_task is not None:
-            await self._prompt_task
-        if self._session is not None:
-            await self._session.close()
-            self._session = None
+        try:
+            if self._harness:
+                self._harness.abort("shutdown")
+            if self._prompt_task is not None:
+                await self._prompt_task
+            if self._session is not None:
+                await self._session.close()
+                self._session = None
+        finally:
+            if self._tracer is not None:
+                self._tracer.close()
 
     async def _branch_changed(self) -> dict:
         history = await self._history()
