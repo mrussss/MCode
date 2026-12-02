@@ -1,0 +1,46 @@
+import pytest
+
+from mcode.context.budget import BudgetPolicy
+from mcode.context.builder import ContextMessage, complete_exchanges, fit_tool_outputs, turn_starts
+from mcode.context.errors import ContextBudgetExceeded
+from mcode.context.estimator import TokenEstimator
+from mcode.context.models import ContextRequest
+
+
+def test_request_overhead_and_calibration_are_model_specific():
+    estimator = TokenEstimator(alpha=1)
+    baseline = ContextRequest(model="one", provider="a", messages=[], max_output_tokens=200)
+    request = ContextRequest(
+        model="one", provider="a", messages=[], max_output_tokens=200, context_window=1000,
+        system_prompt="运行说明", developer_prompt="开发者指令", tool_schemas=[{"name": "read", "parameters": {}}],
+    )
+    policy = BudgetPolicy(unknown_context_window=2000)
+    budget, warnings = policy.resolve(request)
+    assert budget.input_budget == 750
+    assert not warnings
+    assert policy.resolve(baseline)[1]
+    assert estimator.estimate(request, []) > estimator.estimate(baseline, [])
+    raw = estimator.raw(request, [])
+    estimator.calibrate(request, {"prompt_tokens": raw, "cache_read_tokens": raw}, raw)
+    assert estimator.estimate(request, []) == 2 * raw
+    assert estimator.estimate(ContextRequest(model="one", provider="b", messages=[]), []) == estimator.raw(baseline, [])
+    estimator.calibrate(request, {"prompt_tokens": 99999}, raw)
+    assert estimator.estimate(request, []) == 2 * raw
+    with pytest.raises(ContextBudgetExceeded):
+        policy.resolve(ContextRequest(model="x", messages=[], context_window=10))
+
+
+def test_complete_parallel_exchanges_and_truncation():
+    user = ContextMessage({"role": "user", "content": "task"})
+    calls = ContextMessage({"role": "assistant", "content": "", "metadata": {"tool_calls": [{"id": "a"}, {"id": "b"}]}})
+    a = ContextMessage({"role": "tool", "content": "a" * 1000, "metadata": {"tool_call_id": "a"}})
+    b = ContextMessage({"role": "tool", "content": "ok", "metadata": {"tool_call_id": "b"}})
+    assert complete_exchanges([user, calls, a, user, b]) == ([user, user], True)
+    history, skipped = complete_exchanges([user, calls, b, a, user])
+    assert not skipped
+    assert turn_starts(history) == [0, 4]
+    fitted = fit_tool_outputs(history, 110, lambda items: sum(len(item.message["content"]) for item in items))
+    assert fitted[:3] == [user, calls, b]
+    assert "truncated" in fitted[3].message["content"]
+    assert fitted[3].message["metadata"] == a.message["metadata"]
+    assert len(a.message["content"]) == 1000

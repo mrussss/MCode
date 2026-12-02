@@ -19,3 +19,13 @@ and synced. A malformed final line is preserved in a sibling `.corrupt` file
 and recorded by a recovery marker. Open also marks orphaned runs interrupted.
 Version 1 is the only supported schema. Future migrations must use a backup
 and an explicit conversion step.
+
+Context estimates serialized input, including instructions, schemas,
+message framing, and Tool Call fields. A provider/model tokenizer can be
+injected. The fallback estimator calibrates against prompt usage per
+provider and model. Budget policy reserves the output allowance and a
+safety margin. Unknown windows use a configurable conservative limit.
+
+The model view only includes complete Tool Call and Tool Result groups.
+When tool text causes a hard budget overflow, Context may truncate it with
+an explicit marker in the view. The stored message keeps its committed form.
