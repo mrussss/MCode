@@ -1,0 +1,80 @@
+import asyncio
+import json
+
+import pytest
+
+from mcode.context import ContextManager, ContextRequest
+from mcode.context.compaction import SUMMARY_FIELDS
+from mcode.context.errors import ContextBudgetExceeded
+from mcode.session import SessionStore
+
+
+def request(snapshot, *, window=1000):
+    return ContextRequest(
+        model="fake", session_id=snapshot.info.session_id, branch_id=snapshot.branch.branch_id,
+        head_entry_id=snapshot.branch.head_entry_id, context_window=window, max_output_tokens=90,
+        tool_schemas=[{"name": "read", "description": "file " * 65}],
+        messages=[entry.message for entry in snapshot.messages],
+    )
+
+
+def test_compaction_follows_entry_paths_across_restarts(tmp_path):
+    async def exercise():
+        calls = []
+
+        async def summarize(messages, output_tokens):
+            calls.append(json.loads(messages[1]["content"]))
+            assert output_tokens == 90
+            return json.dumps({key: "earlier fact" for key in SUMMARY_FIELDS})
+
+        manager = ContextManager(summarizer=summarize)
+        store = SessionStore(tmp_path)
+        async with await store.create() as session:
+            begin = await session.append_message({"role": "user", "content": "a " * 225}, commit_id="a")
+            await session.append_message({"role": "assistant", "content": "b " * 40}, commit_id="b")
+            main = (await session.get_history()).branch
+            left = await session.fork(main.head_entry_id, "left")
+            right = await session.fork(main.head_entry_id, "right")
+            await session.switch_branch(left.branch_id)
+            await session.append_message({"role": "user", "content": "left"}, commit_id="c")
+            view = await manager.prepare(request(await session.get_history()), session=session)
+            assert view.compacted
+            assert view.messages[-1]["content"] == "left"
+            assert view.estimated_tokens < view.budget.input_budget
+            head = view.compaction_entry_id
+            inherited = await session.fork(head, "after")
+        async with await store.open(session.session_id) as session:
+            restored = await manager.prepare(request(await session.get_history()), session=session)
+            assert restored.compaction_entry_id == head and not restored.compacted
+            assert len((await session.get_history()).messages) == 3
+            await session.switch_branch(inherited.branch_id)
+            assert (await manager.prepare(request(await session.get_history()), session=session)).compaction_entry_id == head
+            await session.switch_branch(right.branch_id)
+            right_view = await manager.prepare(request(await session.get_history(), window=2000), session=session)
+            assert right_view.compaction_entry_id is None
+            await session.rewind(begin.entry_id)
+            rewind = await manager.prepare(request(await session.get_history(), window=2000), session=session)
+            assert rewind.compaction_entry_id is None
+            assert rewind.messages == [begin.message]
+        assert len(calls) == 2
+        assert calls[1]["previous_summary"]["goal"] == "earlier fact"
+        assert calls[0]["history"][0]["content"] == begin.message["content"]
+
+    asyncio.run(exercise())
+
+
+def test_bad_summary_never_persists(tmp_path):
+    async def exercise():
+        async def summarize(messages, output_tokens):
+            return "{}"
+
+        async with await SessionStore(tmp_path).create() as session:
+            for i in range(3):
+                await session.append_message({"role": "user", "content": "a " * 250}, commit_id=str(i))
+            snapshot = await session.get_history()
+            manager = ContextManager(summarizer=summarize)
+            with pytest.raises(ContextBudgetExceeded):
+                await manager.prepare(request(snapshot), session=session)
+            assert (await session.get_history()).entries == snapshot.entries
+
+    asyncio.run(exercise())

@@ -29,3 +29,9 @@ safety margin. Unknown windows use a configurable conservative limit.
 The model view only includes complete Tool Call and Tool Result groups.
 When tool text causes a hard budget overflow, Context may truncate it with
 an explicit marker in the view. The stored message keeps its committed form.
+
+A compaction stores six validated sections and the stable source head, covered
+entry, and retained tail IDs. Recovery selects a summary on the active ancestry
+path. A fork after a compaction inherits it. A rewind before it sees the original
+history. Summaries are generated with no tool schemas, checked against the
+summary request budget, and only appended after the resulting view fits.
