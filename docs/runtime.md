@@ -8,3 +8,7 @@ for history paths, and versioned JSONL records. The Core interfaces accept
 an awaited message commit with a sequence number and a separate model-view
 preparation callback. Harness supplies the run identity and binds both
 callbacks to the active Session.
+
+The history tree replays records in log order. Each branch has its own head.
+Fork shares the ancestor entries, and rewind creates and activates a branch
+in one record. Duplicate IDs and invalid links stop replay.
