@@ -84,7 +84,7 @@ class StreamErrorEvent(StreamEvent):
     """流式异常或中途取消事件（Never-Throw 保证）。"""
 
     error: Message
-    stop_reason: str = "error"  # "error" | "cancelled"
+    stop_reason: str = "error"  # 终止原因取值为 "error" 或 "cancelled"。
     exc: Exception | None = None
 
     @property

@@ -74,7 +74,7 @@ class ToolDispatcher:
         async def dispatch_one(index: int) -> ToolCallResult:
             result = await self._dispatch_one(calls[index], tools[index], token, emit, incomplete)
             if on_result is not None:
-                # Tool work can finish out of order. Commit in the model's call order.
+                # 工具可以乱序完成，但结果按模型发起调用的顺序提交。
                 await turns[index].wait()
                 await on_result(result)
                 turns[index + 1].set()

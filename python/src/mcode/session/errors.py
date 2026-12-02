@@ -1,5 +1,5 @@
 class SessionError(Exception):
-    """Base class for Session failures."""
+    """会话异常的基类。"""
 
 
 class SessionNotFoundError(SessionError):

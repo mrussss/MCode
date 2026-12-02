@@ -20,18 +20,18 @@ def test_stream_events_instantiation():
     """验证各流式事件的实例化与字段类型。"""
     msg = Message(role="assistant", content="")
 
-    # 1. Start Event
+    # 1. 流开始事件
     start = StreamStartEvent(partial=msg)
     assert isinstance(start, StreamEvent)
     assert start.partial == msg
 
-    # 2. Text Delta Event
+    # 2. 文本增量事件
     partial_text = Message(role="assistant", content="hello")
     t_delta = TextDeltaEvent(delta="hello", partial=partial_text)
     assert t_delta.delta == "hello"
     assert t_delta.partial == partial_text
 
-    # 3. Thinking Delta Event
+    # 3. 思考内容增量事件
     partial_thinking = Message(
         role="assistant",
         content="",
@@ -41,24 +41,24 @@ def test_stream_events_instantiation():
     assert th_delta.delta == "thinking..."
     assert th_delta.partial == partial_thinking
 
-    # 4. Tool Call Delta Event
+    # 4. 工具调用增量事件
     tc_delta = ToolCallDeltaEvent(index=0, delta='{"a": 1}', partial=msg)
     assert tc_delta.index == 0
     assert tc_delta.delta == '{"a": 1}'
 
-    # 5. Tool Call Done Event
+    # 5. 工具调用完成事件
     tc = ToolCall(id="call_1", name="calculator", args={"expr": "1+1"})
     tc_done = ToolCallDoneEvent(index=0, tool_call=tc, partial=msg)
     assert tc_done.index == 0
     assert tc_done.tool_call == tc
 
-    # 6. Stream Done Event
+    # 6. 流结束事件
     done_msg = Message(role="assistant", content="hello")
     done = StreamDoneEvent(message=done_msg, usage={"total_tokens": 42})
     assert done.message == done_msg
     assert done.usage == {"total_tokens": 42}
 
-    # 7. Stream Error Event
+    # 7. 流错误事件
     err_msg = Message(
         role="assistant",
         content="fail",

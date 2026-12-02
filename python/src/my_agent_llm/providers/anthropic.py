@@ -155,12 +155,12 @@ class AnthropicProvider(Provider):
 
     @staticmethod
     def _extract_content(blocks) -> str:
-        """text blocks → content。"""
+        """将文本块转换为 content。"""
         return "".join(b.text for b in blocks if getattr(b, "type", None) == "text")
 
     @staticmethod
     def _extract_reasoning(blocks) -> str | None:
-        """thinking blocks → reasoning_content。"""
+        """将思考块转换为 reasoning_content。"""
         parts = [b.thinking for b in blocks if getattr(b, "type", None) == "thinking" and getattr(b, "thinking", None)]
         return "".join(parts) or None
 

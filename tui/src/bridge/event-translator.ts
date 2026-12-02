@@ -1,4 +1,4 @@
-import type { RuntimeEventEnvelope } from "../protocol.js";
+import type { PermissionRequestEvent, RuntimeEventEnvelope } from "../protocol.js";
 
 export interface ContentThinking {
   type: "thinking";
@@ -138,6 +138,7 @@ export type StandardSessionEvent = RuntimeEventEnvelope & (
   | ContextCompactedSessionEvent
   | AutoRetryStartSessionEvent
   | AutoRetryEndSessionEvent
+  | PermissionRequestEvent
   | Record<string, unknown>
 );
 

@@ -1,4 +1,4 @@
-"""Structured, budget-checked summaries of committed history."""
+"""为已提交的历史生成符合预算的结构化摘要。"""
 
 import json
 from collections.abc import Awaitable, Callable, Iterator
@@ -12,7 +12,8 @@ from .models import ContextRequest
 
 type Summarizer = Callable[[list[dict], int], Awaitable[str]]
 
-PROMPT_VERSION = "structured-v1"
+PROMPT_VERSION = "structured-v2"
+_UNKNOWN_PREFIX = "[Unconfirmed tool call] "
 SUMMARY_FIELDS = {
     "goal": "Goal",
     "constraints_and_preferences": "Constraints & Preferences",
@@ -72,8 +73,11 @@ def _summary_payload(items: list[ContextMessage], previous: dict[str, str] | Non
         {"previous_summary": previous, "history": history}, ensure_ascii=False, separators=(",", ":"),
     )
     content = [{"type": "text", "text": evidence}, *images] if images else evidence
+    instructions = _SUMMARY_PROMPT
+    if any(item.unknown_tool for item in items) or previous and _UNKNOWN_PREFIX in previous["critical_context"]:
+        instructions += " Keep unconfirmed tool IDs and mark their outcomes unknown."
     return [
-        {"role": "system", "content": _SUMMARY_PROMPT},
+        {"role": "system", "content": instructions},
         {"role": "user", "content": content},
     ]
 
@@ -82,6 +86,7 @@ async def summarize(
     request: ContextRequest, history: list[ContextMessage], previous: dict[str, str] | None,
     summarizer: Summarizer, estimator: TokenEstimator, policy: BudgetPolicy,
 ) -> dict[str, str]:
+    previous_facts = previous["critical_context"] if previous is not None else None
     summary_request = replace(
         request, messages=[], system_prompt="", developer_prompt="", tool_schemas=[],
         max_output_tokens=min(request.max_output_tokens, 1200),
@@ -116,4 +121,19 @@ async def summarize(
         chunk.extend(group)
     if not chunk:
         raise CompactionError("There is no earlier conversation to summarize")
-    return await submit(chunk)
+    summary = await submit(chunk)
+    # 关键事实由历史条目决定，即使摘要模型遗漏也会保留。
+    facts = dict.fromkeys(
+        line for line in (previous_facts or "").splitlines() if line.startswith(_UNKNOWN_PREFIX)
+    )
+    for item in history:
+        if item.unknown_tool:
+            metadata = item.message["metadata"]
+            call = json.dumps([metadata.get("tool_name"), metadata["tool_call_id"]], ensure_ascii=False)
+            facts[f"{_UNKNOWN_PREFIX}{call}: UNKNOWN. Inspect external state before retrying."] = None
+    if facts:
+        critical = summary["critical_context"]
+        summary["critical_context"] = "\n".join([
+            *(line for line in critical.splitlines() if not line.startswith(_UNKNOWN_PREFIX)), *facts,
+        ])
+    return summary

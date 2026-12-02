@@ -151,6 +151,17 @@ export interface RuntimeEventEnvelope {
   branch_id?: string | null;
 }
 
+export interface PermissionRequestEvent {
+  type: "permission_requested";
+  run_id: string;
+  tool_call_id: string;
+  tool_name: string;
+  summary: string;
+  target: string | null;
+}
+
+export type PermissionDecision = "allow" | "deny";
+
 export interface SessionInfo {
   session_id: string;
   title: string;
@@ -197,6 +208,7 @@ export type AgentEvent = RuntimeEventEnvelope & (
   | ToolCallEndEvent
   | AutoRetryStartEvent
   | AutoRetryEndEvent
+  | PermissionRequestEvent
   | { type: "context_compacted"; entry_id: string; summary: string; tokens_before: number; tokens_after: number; input_budget: number }
   | { type: "context_warning"; message: string }
   | { type: "session_changed"; session: SessionInfo | null; branch: BranchInfo | null }

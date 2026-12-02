@@ -45,21 +45,21 @@ def test_accumulator_text_stream():
         events = [ev async for ev in acc.stream(fake_chunks())]
 
         assert len(events) == 4
-        # 1. Start Event
+        # 1. 流开始事件
         assert isinstance(events[0], StreamStartEvent)
         assert events[0].partial.content == ""
 
-        # 2. Delta 1
+        # 2. 第一个增量
         assert isinstance(events[1], TextDeltaEvent)
         assert events[1].delta == "Hello"
         assert events[1].partial.content == "Hello"
 
-        # 3. Delta 2
+        # 3. 第二个增量
         assert isinstance(events[2], TextDeltaEvent)
         assert events[2].delta == " world"
         assert events[2].partial.content == "Hello world"
 
-        # 4. Done Event
+        # 4. 流结束事件
         assert isinstance(events[3], StreamDoneEvent)
         assert events[3].message.content == "Hello world"
         assert events[3].usage == {"total_tokens": 10}

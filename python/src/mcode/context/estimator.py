@@ -1,4 +1,4 @@
-"""Estimate serialized requests and calibrate against model prompt usage."""
+"""估算序列化请求的 Token 数，并根据模型返回的实际输入用量校准。"""
 
 import json
 import math

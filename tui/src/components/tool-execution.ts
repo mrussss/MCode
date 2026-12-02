@@ -165,7 +165,7 @@ export class ToolExecutionComponent extends Container {
   private updateDisplay(): void {
     this.box.clear();
 
-    // 1. Header
+    // 1. 工具标题
     const spinnerChar = SPINNER_FRAMES[this.spinnerFrame] || "⠋";
     let icon = theme.fg("warning", spinnerChar);
     let statusSuffix = "";
@@ -192,7 +192,7 @@ export class ToolExecutionComponent extends Container {
     const titleText = parts.join(" ");
     this.box.addChild(new Text(titleText, 0, 0));
 
-    // 2. Result Output (if finished)
+    // 2. 工具执行结束后显示输出
     if (this.isFinished && this.resultText.trim()) {
       this.box.addChild(new Spacer(1));
       const lines = this.resultText.trim().split("\n");

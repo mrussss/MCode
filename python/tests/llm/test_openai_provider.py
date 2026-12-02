@@ -14,7 +14,7 @@ def _provider(responses):
 
 
 def test_chat_returns_response():
-    """chat → Response：content/model/usage/finish_reason。"""
+    """校验 chat 返回的 Response 内容、模型、用量和结束原因。"""
     p = _provider([make_openai_response(content="hello")])
     resp = p.chat([Message(role="user", content="hi")], model="gpt-4.1-mini")
     assert isinstance(resp, Response)

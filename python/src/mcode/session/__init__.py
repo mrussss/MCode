@@ -1,4 +1,4 @@
-"""Persistent, branching conversation history."""
+"""支持分支的持久化会话历史。"""
 
 from .manager import Session
 from .models import BranchInfo, CompactionData, CompactionEntry, MessageEntry, SessionInfo, SessionSnapshot

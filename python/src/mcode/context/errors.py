@@ -1,5 +1,5 @@
 class ContextError(Exception):
-    """Base class for context preparation failures."""
+    """上下文准备异常的基类。"""
 
 
 class ContextBudgetExceeded(ContextError):

@@ -89,7 +89,7 @@ class OpenAIProvider(Provider):
         self.async_client = openai.AsyncOpenAI(**kwargs)
 
     def _convert_messages(self, messages: list[Message]) -> list[dict]:
-        """Message → OpenAI wire dict。"""
+        """将 Message 转换为 OpenAI 请求使用的字典格式。"""
         result = []
         for msg in messages:
             content = msg.content if isinstance(msg.content, str) else [

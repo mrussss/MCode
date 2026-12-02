@@ -1,4 +1,4 @@
-"""Session facade. A writable instance owns the writer lease until close()."""
+"""会话操作入口。可写实例持有独占写锁，直到调用 close()。"""
 
 import asyncio
 from copy import deepcopy

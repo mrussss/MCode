@@ -23,7 +23,7 @@ export interface ChatViewport {
   readonly transcript: ScrollView;
 }
 
-/** Shared fullscreen transcript and fixed input-dock layout. */
+/** 全屏聊天记录与固定输入区共用的布局。 */
 export function createChatViewport(options: ChatViewportOptions): ChatViewport {
   const transcript = new ScrollView(options.document, {
     follow: "end",

@@ -1,4 +1,4 @@
-"""Build a budgeted model view and persist successful compactions."""
+"""构建符合预算的模型视图，并持久化成功的压缩结果。"""
 
 from copy import deepcopy
 from dataclasses import replace
@@ -61,7 +61,7 @@ class ContextManager:
         history = bind_history(request, snapshot)
         visible, skipped = complete_exchanges(history.messages)
         if skipped:
-            warnings.append("An incomplete tool exchange was omitted from the model view")
+            warnings.append("Tool history is incomplete or invalid; missing results are marked UNKNOWN where possible")
         compaction = history.compaction
         try:
             summary = validate_summary(compaction.summary) if compaction else None
@@ -114,7 +114,9 @@ class ContextManager:
                     warnings.append(str(error))
                 else:
                     compaction = await self._commit(
-                        session, snapshot, request, run_id, visible[cut - 1].entry_id, next_summary, before, after,
+                        session, snapshot, request, run_id,
+                        next(item.entry_id for item in reversed(visible[:cut]) if item.entry_id is not None),
+                        next_summary, before, after,
                     )
                     visible, summary, compacted = tail, next_summary, True
                     raw, tokens = next_raw, after

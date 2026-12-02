@@ -11,7 +11,7 @@ from my_agent_llm.models import (
 
 
 def test_message_fields():
-    """Message：role/content/metadata。"""
+    """校验 Message 的 role、content 和 metadata 字段。"""
     m = Message(role="user", content="hi")
     assert m.role == "user"
     assert m.content == "hi"
@@ -26,7 +26,7 @@ def test_message_metadata_tool_calls():
 
 
 def test_response_fields():
-    """Response：content/model/tool_calls/reasoning/usage/finish_reason。"""
+    """校验 Response 的内容、模型、工具调用、推理内容、用量和结束原因。"""
     r = Response(
         content="hi",
         model="gpt-4.1-mini",

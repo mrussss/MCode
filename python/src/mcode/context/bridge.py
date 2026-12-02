@@ -1,4 +1,4 @@
-"""Bind a model request to stable history IDs on one branch."""
+"""将模型请求关联到同一分支上的稳定历史条目 ID。"""
 
 from dataclasses import dataclass
 

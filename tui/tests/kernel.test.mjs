@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { EventTranslator } from "../dist/bridge/event-translator.js";
 import { KernelBridge } from "../dist/bridge/kernel-bridge.js";
 import { PythonKernelClient } from "../dist/client.js";
+import { PermissionPrompt } from "../dist/components/permission-prompt.js";
 
 function sendDelta(response, content, finish = null) {
   const data = {
@@ -67,6 +68,22 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     } else if (seenRequests.length === 4) {
       response.on("close", cancelledConnectionClosed);
       sendDelta(response, "waiting");
+    } else if (seenRequests.length === 6) {
+      const data = {
+        id: "completion",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: "test-model",
+        choices: [{
+          index: 0,
+          delta: { tool_calls: [{
+            index: 0, id: "task-approval", type: "function",
+            function: { name: "todo", arguments: JSON.stringify({ action: "create", title: "Review" }) },
+          }] },
+          finish_reason: "tool_calls",
+        }],
+      };
+      response.end(`data: ${JSON.stringify(data)}\n\ndata: [DONE]\n\n`);
     } else {
       sendDelta(response, "resumed answer", "stop");
       response.end("data: [DONE]\n\n");
@@ -146,7 +163,9 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
   assert.deepEqual(clientErrors, []);
 
   await client.shutdown();
-  const resumedClient = new PythonKernelClient({ model: "test-model", pythonProject, resume: initial.session_id });
+  const resumedClient = new PythonKernelClient({
+    model: "test-model", pythonProject, resume: initial.session_id, enableTasks: true,
+  });
   const resumedBridge = new KernelBridge(resumedClient);
   try {
     assert.deepEqual((await resumedClient.start()).messages, history.messages);
@@ -168,6 +187,32 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     assert.deepEqual(await resumedBridge.deleteSession(another.session_id), { deleted: true });
     await assert.rejects(resumedBridge.resumeSession(another.session_id),
       (error) => error.data?.kind === "SessionNotFoundError");
+
+    await resumedBridge.resumeSession(initial.session_id);
+    const approvalEvent = new Promise((resolve) => {
+      const detach = resumedBridge.subscribe((event) => {
+        if (event.type === "permission_requested") {
+          detach();
+          resolve(event);
+        }
+      });
+    });
+    const ongoing = resumedBridge.prompt("Create a task");
+    const approval = await approvalEvent;
+    assert.equal(approval.tool_call_id, "task-approval");
+    assert.equal(approval.tool_name, "todo");
+    assert.equal(seenRequests.length, 6);
+    const selected = await new Promise((resolve) => {
+      const prompt = new PermissionPrompt(approval, resolve);
+      assert.ok(prompt.render(80).some((line) => line.includes("工具审批")));
+      prompt.handleInput("\x1b[B");
+      prompt.handleInput("\r");
+    });
+    assert.equal(selected, "allow");
+    assert.deepEqual(await resumedBridge.replyToPermission(approval, selected), { accepted: true });
+    assert.equal((await ongoing).status, "completed");
+    assert.equal(JSON.parse(seenRequests[6].messages.at(-1).content)[0].title, "Review");
+    assert.deepEqual(await resumedBridge.replyToPermission(approval, "allow"), { accepted: false });
   } finally {
     await resumedClient.shutdown();
   }

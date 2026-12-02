@@ -1,4 +1,4 @@
-"""Model input preparation, token budgeting, and branch-local compaction."""
+"""准备模型输入，管理 Token 预算和分支上下文压缩。"""
 
 from .budget import BudgetPolicy
 from .estimator import TokenEstimator

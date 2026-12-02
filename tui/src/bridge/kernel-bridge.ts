@@ -3,7 +3,9 @@ import {
   type StandardSessionEvent,
 } from "./event-translator.js";
 import type { SessionMessage } from "../client.js";
-import type { BranchInfo, HistoryEntry, MessageContent, SessionInfo } from "../protocol.js";
+import type {
+  BranchInfo, HistoryEntry, MessageContent, PermissionDecision, PermissionRequestEvent, SessionInfo,
+} from "../protocol.js";
 
 export interface SessionHistory extends RpcResponseData {
   session_id?: string;
@@ -89,6 +91,17 @@ export class KernelBridge {
       return (this.client as any).abort();
     }
     return this.call<RpcResponseData>("abort", {});
+  }
+
+  public replyToPermission(
+    request: Pick<PermissionRequestEvent, "run_id" | "tool_call_id">,
+    decision: PermissionDecision,
+  ): Promise<{ accepted: boolean }> {
+    return this.call("permission_reply", {
+      run_id: request.run_id,
+      tool_call_id: request.tool_call_id,
+      decision,
+    });
   }
 
   public async steer(text: MessageContent): Promise<RpcResponseData> {

@@ -1,8 +1,9 @@
-"""Append-only JSONL with an exclusive writer lease and tail quarantine."""
+"""提供独占写入和损坏尾部隔离的追加式 JSONL 存储。"""
 
 import asyncio
 import json
 import os
+import stat
 from pathlib import Path
 
 from filelock import FileLock, Timeout
@@ -11,6 +12,36 @@ from .errors import SessionBusyError, SessionCorruptionError, SessionNotFoundErr
 from .models import TailRecovered, new_id
 
 type DamagedTail = tuple[int, bytes, str]
+
+
+def private_directory(path: Path, *, tighten: bool = False) -> None:
+    try:
+        path.mkdir(mode=0o700, parents=True)
+        tighten = True
+    except FileExistsError:
+        if not path.is_dir():
+            raise
+    if tighten and os.name == "posix":
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise OSError("Expected a managed session directory")
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            path.chmod(0o700, follow_symlinks=False)
+
+
+def _private_open(path: str, flags: int) -> int:
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        if os.name == "posix":
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise OSError("Expected a regular session file without hard links")
+            if flags & os.O_CREAT and stat.S_IMODE(info.st_mode) != 0o600:
+                os.fchmod(fd, 0o600)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 def sync_directory(path: Path) -> None:
@@ -23,7 +54,7 @@ def sync_directory(path: Path) -> None:
 
 
 class JsonlSessionStorage:
-    def __init__(self, path: Path, *, writer: bool = False) -> None:
+    def __init__(self, path: Path, *, writer: bool = False, managed_root: bool = False) -> None:
         self.path = path
         self._guard = asyncio.Lock()
         self._lease = None
@@ -32,8 +63,12 @@ class JsonlSessionStorage:
         if writer:
             lock_dir = path.parent / "locks"
             try:
-                lock_dir.mkdir(parents=True, exist_ok=True)
-                self._lease = FileLock(str(lock_dir / (path.stem + ".lock")))
+                private_directory(path.parent, tighten=managed_root)
+                if lock_dir.is_symlink():
+                    raise OSError("Expected a real session lock directory")
+                private_directory(lock_dir, tighten=managed_root)
+                lock_mode = {"mode": 0o600} if os.name == "posix" else {}
+                self._lease = FileLock(str(lock_dir / (path.stem + ".lock")), **lock_mode)
                 self._lease.acquire(timeout=0)
             except Timeout as error:
                 raise SessionBusyError("Session already has a writer") from error
@@ -46,7 +81,7 @@ class JsonlSessionStorage:
 
     def create(self, record: dict) -> None:
         try:
-            with self.path.open("xb") as file:
+            with open(self.path, "xb", opener=_private_open) as file:
                 file.write(self._encode(record))
                 file.flush()
                 os.fsync(file.fileno())
@@ -66,7 +101,7 @@ class JsonlSessionStorage:
                 raise SessionPersistenceError("Session was opened read-only")
             try:
                 data = b"".join(map(self._encode, records))
-                with self.path.open("r+b") as file:
+                with open(self.path, "r+b", opener=_private_open) as file:
                     start = file.seek(0, os.SEEK_END)
                     try:
                         file.write(data)
@@ -88,9 +123,12 @@ class JsonlSessionStorage:
             raise SessionPersistenceError("Session storage must be reopened")
 
     def _read(self) -> tuple[list[dict], DamagedTail | None]:
-        with self.path.open("rb") as file:
-            # A read-only client takes a snapshot of the prefix visible at open.
-            data = file.read(os.fstat(file.fileno()).st_size)
+        with open(self.path, "rb", opener=_private_open) as file:
+            info = os.fstat(file.fileno())
+            if self._lease is not None and os.name == "posix" and stat.S_IMODE(info.st_mode) != 0o600:
+                os.fchmod(file.fileno(), 0o600)
+            # 只读客户端以打开时可见的文件内容为快照。
+            data = file.read(info.st_size)
         records = []
         offset = 0
         lines = data.splitlines(keepends=True)
@@ -128,7 +166,7 @@ class JsonlSessionStorage:
                 raise SessionPersistenceError("Could not read the session log") from error
 
     async def recover_tail(self, session_id: str, tail: DamagedTail) -> TailRecovered:
-        """Isolate the suffix found by the writable open after its replay validates."""
+        """可写打开时，先验证完整记录的回放，再隔离损坏的尾部。"""
         async with self._guard:
             self._ensure_open()
             if self._lease is None:
@@ -139,11 +177,11 @@ class JsonlSessionStorage:
                 marker = TailRecovered(
                     session_id=session_id, reason=reason, offset=offset, quarantine=quarantine.name,
                 )
-                with self.path.open("r+b") as file:
+                with open(self.path, "r+b", opener=_private_open) as file:
                     file.seek(offset)
                     if file.read() != data:
                         raise SessionCorruptionError("Session log changed during tail recovery")
-                    with quarantine.open("xb") as backup:
+                    with open(quarantine, "xb", opener=_private_open) as backup:
                         backup.write(data)
                         backup.flush()
                         os.fsync(backup.fileno())

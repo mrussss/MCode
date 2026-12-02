@@ -26,9 +26,10 @@ injected. The fallback estimator calibrates against prompt usage per
 provider and model. Budget policy reserves the output allowance and a
 safety margin. Unknown windows use a configurable conservative limit.
 
-The model view only includes complete Tool Call and Tool Result groups.
-When tool text causes a hard budget overflow, Context may truncate it with
-an explicit marker in the view. The stored message keeps its committed form.
+模型视图按调用 ID 保留真实工具结果，为缺失结果补充临时 `UNKNOWN` 消息。
+占位消息会提示先检查外部状态再决定是否重试。会话日志记录真实的
+`RunInterrupted` 和已提交的工具结果。发生硬预算溢出时，上下文可截断过长的真实工具输出，
+并在视图中标注截断位置。压缩摘要的 `Critical Context` 保留未确认的工具调用。
 
 A compaction stores six validated sections and the stable source head, covered
 entry, and retained tail IDs. Recovery selects a summary on the active ancestry
@@ -90,3 +91,32 @@ and the batch both included a file sync. Timings reflect the local filesystem.
 A follow-up comparison on the same clean 10,000-message log measured writable
 open at 199.89 ms before removing the second JSON parse and 164.78 ms after.
 Each figure is the median of eight opens after one warm-up.
+
+## 审批和任务清单
+
+终端收到 `permission_requested` 时，可以用 `PermissionPrompt` 展示 Runtime
+筛选后的工具名称、说明和目标，再用 `KernelBridge.replyToPermission()` 提交决定。
+内核的 `permission_reply` 按 `run_id` 和 `tool_call_id` 匹配等待中的调用。
+显式批准仅适用于该调用。拒绝、超时、取消或通知失败时，工具停止在权限检查处。
+Runtime 可以通过 `RpcKernel(permission_policy=...)` 提供 Allow、Deny 或 Ask 策略。
+
+设置 `MCODE_TASKS=1` 或以 `enable_tasks: true` 初始化内核，可在持久化会话中启用
+`todo`。TypeScript 客户端对应选项是 `enableTasks`。任务清单按 Session 隔离，
+支持创建、列出、更新和删除。默认策略允许读取，修改通过同一审批流程。
+任务 JSON 快照在已有会话写锁的生命周期内原子替换。
+
+POSIX 下，新建会话根目录和锁目录使用 `0700`，新建日志和损坏备份使用 `0600`。
+可写打开时会收紧旧日志和默认管理目录。已有自定义根目录保持调用方的权限设置。
+
+## 长会话上下文基准
+
+在 `python/` 运行 `PYTHONPATH=src .venv/bin/python scripts/benchmark_context.py --memory`。
+基准每组运行七轮，压缩后保留 100 条消息和一条摘要。延迟单位为毫秒。
+
+| 历史消息数 | 压缩前 P50 / P95 | 压缩后 P50 / P95 | 压缩前后峰值分配 |
+| ---: | ---: | ---: | ---: |
+| 10,000 | 162.4 / 246.3 | 82.5 / 152.7 | 21.59 / 20.46 MiB |
+| 50,000 | 1,234.2 / 1,351.3 | 652.4 / 831.3 | 108.03 / 102.40 MiB |
+
+脚本另列历史路径、快照、序列化、分支绑定、工具组检查和预算及模型视图构建的分项测量。
+快照测量包含路径读取。分项独立计时，结果不用于相加。压缩后的快照仍读取完整历史。

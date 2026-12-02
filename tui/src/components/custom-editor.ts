@@ -33,7 +33,7 @@ function runClipboardCommand(command: string, args: string[], timeoutMs = 1500):
       try {
         child.kill("SIGKILL");
       } catch {
-        // ignore
+        // 忽略终止已退出的剪贴板进程时产生的异常。
       }
       reject(new Error(`${command} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
@@ -67,7 +67,7 @@ async function readClipboardImage(): Promise<Omit<ImageAttachment, "marker" | "p
             commandAvailable = false;
             break;
           }
-          // Try the next clipboard backend or image type.
+          // 尝试下一种剪贴板后端或图片格式。
         }
       }
     }

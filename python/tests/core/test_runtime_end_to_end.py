@@ -46,17 +46,25 @@ class Args(BaseModel):
 
 class Provider:
     async def astream_events(self, messages, *, tools=None, signal=None):
-        call = ToolCall(id="side-effect", name="sample", args={})
-        yield StreamDoneEvent(Response(content="", model="test", tool_calls=[call]).to_message())
+        calls = [ToolCall(id=key, name="sample", args={}) for key in ("completed", "side-effect")]
+        yield StreamDoneEvent(Response(content="", model="test", tool_calls=calls).to_message())
 
 async def main():
     async with await SessionStore(sys.argv[1]).open(sys.argv[2]) as session:
         async def sample(args, context):
+            from mcode.core.tools.catalog import ToolResult
             last = (await session.get_history()).messages[-1]
-            assert last.message["metadata"]["tool_calls"][0]["id"] == "side-effect"
+            if context.tool_call_id == "completed":
+                assert last.message["metadata"]["tool_calls"][1]["id"] == "side-effect"
+                return ToolResult("real result")
+            async with asyncio.timeout(4):
+                while last.message["role"] != "tool":
+                    await asyncio.sleep(0.001)
+                    last = (await session.get_history()).messages[-1]
+            assert last.message["metadata"]["tool_call_id"] == "completed"
             os._exit(73)
         tools = ToolRegistry()
-        tools.register(ToolSpec("sample", "Sample", Args, sample))
+        tools.register(ToolSpec("sample", "Sample", Args, sample, parallel_safe=True))
         await Harness(Provider(), permission_gate=Allow(), tools=tools).run(session=session, prompt="start")
 
 asyncio.run(main())
@@ -71,14 +79,23 @@ asyncio.run(main())
         async with await SessionStore(tmp_path).open(session_id) as session:
             snapshot = await session.get_history()
             assert snapshot.interrupted_runs[0].last_entry_id == snapshot.messages[-1].entry_id
-            assert [entry.message["role"] for entry in snapshot.messages] == ["user", "assistant"]
+            assert [entry.message["role"] for entry in snapshot.messages] == ["user", "assistant", "tool"]
             provider = Provider(response("resumed"))
             result = await Harness(provider, permission_gate=Allow()).run(session=session, prompt="continue")
             assert result.state.status == RunStatus.COMPLETED
-            assert [(message.role, message.content) for message in provider.requests[0]] == [
-                ("user", "start"), ("user", "continue"),
-            ]
-            assert len((await session.get_history()).messages) == 4
+            messages = provider.requests[0]
+            assert [message.role for message in messages] == ["user", "assistant", "tool", "tool", "user"]
+            assert messages[2].metadata["tool_call_id"] == "completed"
+            assert messages[2].content == "real result"
+            assert messages[3].metadata["tool_call_id"] == "side-effect"
+            assert "UNKNOWN" in messages[3].content
+            assert len((await session.get_history()).messages) == 5
+            log = tmp_path / f"{session_id}.jsonl"
+            assert "UNKNOWN" not in log.read_text()
+
+        async with await SessionStore(tmp_path).open(session_id) as again:
+            snapshot = await again.get_history()
+            assert len(snapshot.interrupted_runs) == 1
 
     asyncio.run(resume())
 

@@ -1,4 +1,4 @@
-"""Discover and open Session logs by canonical UUID."""
+"""使用规范格式的 UUID 查找并打开会话日志。"""
 
 from pathlib import Path
 from uuid import UUID
@@ -45,15 +45,19 @@ def decode_records(records: list[dict]) -> list[SessionRecord]:
 class SessionStore:
     def __init__(self, root: Path | str | None = None) -> None:
         self.root = Path(root) if root is not None else Path.home() / ".mcode" / "sessions"
+        self._managed_root = root is None
 
     def _path(self, session_id: str) -> Path:
         if not _canonical_uuid(session_id):
             raise SessionNotFoundError("Invalid session ID")
         return self.root / (session_id + ".jsonl")
 
+    def task_path(self, session_id: str) -> Path:
+        return self._path(session_id).with_suffix(".tasks.json")
+
     async def create(self, title: str | None = None) -> Session:
         session_id = new_id()
-        storage = JsonlSessionStorage(self._path(session_id), writer=True)
+        storage = JsonlSessionStorage(self._path(session_id), writer=True, managed_root=self._managed_root)
         try:
             header = SessionCreated(session_id=session_id, title=title or "Untitled", branch_id=new_id())
             storage.create(header.model_dump(mode="json"))
@@ -66,7 +70,7 @@ class SessionStore:
         path = self._path(session_id)
         if not path.is_file():
             raise SessionNotFoundError("Session does not exist")
-        storage = JsonlSessionStorage(path, writer=not read_only)
+        storage = JsonlSessionStorage(path, writer=not read_only, managed_root=self._managed_root)
         try:
             raw, tail = await storage.read_with_tail()
             tree = SessionTree(session_id, decode_records(raw))
@@ -99,9 +103,10 @@ class SessionStore:
         path = self._path(session_id)
         if not path.is_file():
             raise SessionNotFoundError("Session does not exist")
-        storage = JsonlSessionStorage(path, writer=True)
+        storage = JsonlSessionStorage(path, writer=True, managed_root=self._managed_root)
         try:
             path.unlink()
+            self.task_path(session_id).unlink(missing_ok=True)
             sync_directory(self.root)
         except FileNotFoundError as error:
             raise SessionNotFoundError("Session does not exist") from error

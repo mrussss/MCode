@@ -1,4 +1,4 @@
-"""Injection points for durable commits and model request preparation."""
+"""消息持久化和模型请求准备的回调接口。"""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass

@@ -1,4 +1,4 @@
-"""Measure a 10,000-message conversation on the local filesystem."""
+"""在本地文件系统上测量包含 10,000 条消息的会话读写性能。"""
 
 import argparse
 import asyncio

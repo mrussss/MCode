@@ -1,4 +1,4 @@
-"""Persistence interface for a single Session log."""
+"""单个会话日志的持久化接口。"""
 
 from typing import Protocol
 

@@ -38,7 +38,13 @@ def test_complete_parallel_exchanges_and_truncation():
     calls = ContextMessage({"role": "assistant", "content": "", "metadata": {"tool_calls": [{"id": "a"}, {"id": "b"}]}})
     a = ContextMessage({"role": "tool", "content": "a" * 1000, "metadata": {"tool_call_id": "a"}})
     b = ContextMessage({"role": "tool", "content": "ok", "metadata": {"tool_call_id": "b"}})
-    assert complete_exchanges([user, calls, a, user, b]) == ([user, user], True)
+    incomplete, warned = complete_exchanges([user, calls, a, user, b])
+    assert warned
+    assert incomplete[:3] == [user, calls, a]
+    assert incomplete[3].unknown_tool and incomplete[3].entry_id is None
+    assert incomplete[3].message["metadata"]["tool_call_id"] == "b"
+    assert "UNKNOWN" in incomplete[3].message["content"]
+    assert incomplete[4:] == [user]
     history, skipped = complete_exchanges([user, calls, b, a, user])
     assert not skipped
     assert turn_starts(history) == [0, 4]

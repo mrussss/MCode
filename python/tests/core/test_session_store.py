@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 
 import pytest
 
@@ -126,5 +127,52 @@ asyncio.run(main())
                 assert independent.session_id != held.session_id
         child = subprocess.run(cmd, env=env, capture_output=True, timeout=15)
         assert child.returncode == 0, child.stderr.decode()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission modes")
+def test_private_session_paths_do_not_change_custom_root(tmp_path, monkeypatch):
+    import stat
+    from pathlib import Path
+
+    def mode(path):
+        return stat.S_IMODE(path.stat().st_mode)
+
+    async def exercise():
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        store = SessionStore()
+        previous = os.umask(0)
+        try:
+            async with await store.create() as session:
+                path = store.root / f"{session.session_id}.jsonl"
+                assert mode(store.root) == mode(store.root / "locks") == 0o700
+                assert mode(path) == 0o600
+            path.chmod(0o644)
+            (store.root / "locks").chmod(0o755)
+            store.root.chmod(0o755)
+            with path.open("ab") as log:
+                log.write(b"torn tail")
+            async with await store.open(session.session_id):
+                assert mode(store.root) == mode(store.root / "locks") == 0o700
+                assert mode(path) == 0o600
+                backup, = store.root.glob("*.corrupt")
+                assert backup.read_bytes() == b"torn tail"
+                assert mode(backup) == 0o600
+
+            other = tmp_path / "workspace"
+            other.mkdir(mode=0o755)
+            shared_locks = other / "locks"
+            shared_locks.mkdir(mode=0o755)
+            unrelated = other / "shared.txt"
+            unrelated.write_text("workspace data")
+            unrelated.chmod(0o644)
+            custom = SessionStore(other)
+            async with await custom.create() as selected:
+                assert mode(other / f"{selected.session_id}.jsonl") == 0o600
+            assert mode(other) == 0o755 and mode(unrelated) == 0o644
+            assert mode(shared_locks) == 0o755
+        finally:
+            os.umask(previous)
 
     asyncio.run(exercise())

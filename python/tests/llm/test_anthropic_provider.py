@@ -46,7 +46,7 @@ def test_chat_converts_tool_messages():
         model="claude-sonnet-4-5",
     )
     call = p.client.calls[0]
-    # assistant → tool_use block
+    # assistant 消息转换为 tool_use 块。
     assert call["messages"][0]["content"][0] == {"type": "text", "text": "let me"}
     assert call["messages"][0]["content"][1]["type"] == "tool_use"
     assert call["messages"][0]["content"][1]["name"] == "f"

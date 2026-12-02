@@ -1,4 +1,4 @@
-"""Requests and temporary model views."""
+"""上下文请求和临时模型视图的数据结构。"""
 
 from dataclasses import dataclass, field
 

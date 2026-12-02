@@ -197,7 +197,7 @@ class Harness:
                 except asyncio.CancelledError:
                     continue
             if not runner.cancelled():
-                runner.exception()  # Retrieve any exception after the caller has cancelled.
+                runner.exception()  # 调用方取消后，取出后台任务可能留下的异常。
             raise
         finally:
             self._active = None
@@ -207,7 +207,7 @@ class Harness:
         prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: str = "",
         on_event: Observer | None = None,
     ) -> AsyncGenerator[Event]:
-        """Yield ordered events. Close the generator to cancel and join an unfinished run."""
+        """按顺序提供运行事件。关闭生成器会取消尚未完成的运行，并等待其结束。"""
         events: asyncio.Queue[Event | None] = asyncio.Queue(maxsize=128)
 
         async def observe(event: Event) -> None:

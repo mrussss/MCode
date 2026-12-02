@@ -102,3 +102,59 @@ def test_persistence_failure_cannot_publish_a_compacted_view(tmp_path, monkeypat
             assert (await session.get_history()).entries == snapshot.entries
 
     asyncio.run(exercise())
+
+
+def test_unknown_tool_result_survives_compaction_and_reopen(tmp_path):
+    from dataclasses import replace
+
+    async def exercise():
+        async def summarize(messages, output_tokens):
+            return json.dumps({key: "summary intentionally omits tool outcomes" for key in SUMMARY_FIELDS})
+
+        manager = ContextManager(summarizer=summarize)
+        store = SessionStore(tmp_path)
+        async with await store.create() as session:
+            await session.append_message({"role": "user", "content": "task " * 300}, commit_id="user")
+            assistant = await session.append_message({
+                "role": "assistant", "content": "", "metadata": {"tool_calls": [
+                    {"id": "done", "name": "check"}, {"id": "missing", "name": "check"},
+                ]},
+            }, commit_id="calls")
+            result = await session.append_message({
+                "role": "tool", "content": "confirmed", "metadata": {"tool_call_id": "done", "tool_name": "check"},
+            }, commit_id="real")
+            await session.append_message({"role": "user", "content": "continue"}, commit_id="next")
+            history = await session.get_history()
+            roomy = replace(request(history), context_window=6000)
+            path = tmp_path / f"{session.session_id}.jsonl"
+            raw = path.read_bytes()
+            for _ in range(2):
+                view = await manager.prepare(roomy, session=session)
+                assert [m.get("metadata", {}).get("tool_call_id") for m in view.messages if m["role"] == "tool"] == [
+                    "done", "missing",
+                ]
+                assert "UNKNOWN" in view.messages[-2]["content"]
+                assert assistant.entry_id in view.source_entry_ids and result.entry_id in view.source_entry_ids
+                assert path.read_bytes() == raw
+
+            compacted = await manager.compact(roomy, session=session)
+            assert compacted.compacted
+            record = (await session.get_history()).entries[-1]
+            assert record.covered_through_entry_id == result.entry_id
+            assert '["check", "missing"]: UNKNOWN' in record.summary["critical_context"]
+            assert "Inspect external state before retrying" in record.summary["critical_context"]
+
+        async with await store.open(session.session_id) as reopened:
+            history = await reopened.get_history()
+            assert len(history.messages) == 4
+            assert all("UNKNOWN" not in entry.message["content"] for entry in history.messages)
+            view = await manager.prepare(replace(request(history), context_window=6000), session=reopened)
+            assert '["check", "missing"]: UNKNOWN' in view.messages[0]["content"]
+            await reopened.append_message({"role": "assistant", "content": "update " * 200}, commit_id="update")
+            await reopened.append_message({"role": "user", "content": "next step"}, commit_id="latest")
+            history = await reopened.get_history()
+            view = await manager.compact(replace(request(history), context_window=6000), session=reopened)
+            assert '["check", "missing"]: UNKNOWN' in view.messages[0]["content"]
+            assert view.messages[0]["content"].count('["check", "missing"]: UNKNOWN') == 1
+
+    asyncio.run(exercise())

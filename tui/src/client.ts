@@ -59,6 +59,7 @@ export interface PythonKernelClientOptions {
   sessionName?: string;
   thinking?: string;
   noSession?: boolean;
+  enableTasks?: boolean;
   contextWindow?: number;
   maxOutputTokens?: number;
   newSession?: boolean;
@@ -172,6 +173,7 @@ export class PythonKernelClient extends EventEmitter {
       name: this.options.sessionName,
       thinking: this.options.thinking,
       no_session: this.options.noSession,
+      enable_tasks: this.options.enableTasks,
       new_session: this.options.newSession,
       context_window: this.options.contextWindow,
       max_output_tokens: this.options.maxOutputTokens,

@@ -106,7 +106,7 @@ class FakeAsyncAnthropicStream:
 
 
 def test_openai_achat():
-    """OpenAI achat → Response。"""
+    """OpenAI 的 achat 返回 Response。"""
     p = OpenAIProvider(
         Config(api_key="test"),
         client=FakeAsyncOpenAI([]),  # 占位：achat 只走 async_client
@@ -221,7 +221,7 @@ def test_openai_achat_missing_async_client():
 
 
 def test_anthropic_achat():
-    """Anthropic achat → Response。"""
+    """Anthropic 的 achat 返回 Response。"""
     p = AnthropicProvider(
         Config(api_key="test"),
         client=FakeAsyncAnthropic([]),

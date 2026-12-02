@@ -3,27 +3,34 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import sys
-from dataclasses import asdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Thread
 from typing import Any, TextIO
 from uuid import uuid4
 
+from pydantic import BaseModel
+
 from my_agent_llm import LLM, Config, Message, MessageContent
 from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
 from mcode.context.errors import ContextError
+from mcode.core.cancellation import CancellationToken
 from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart
 from mcode.session import CompactionEntry, Session, SessionStore
 from mcode.session.errors import SessionError, SessionNotFoundError
 from mcode.core.tools.dispatcher import PermissionDecision
+from mcode.core.tools.catalog import ToolExecutionContext, ToolRegistry, ToolSpec
 
 from .errors import HarnessError, RunAlreadyActiveError
 from .run import Harness
+from .tasks import TaskInput, task_tool
 
 logger = logging.getLogger(__name__)
 
@@ -53,15 +60,24 @@ _EVENT_TYPES = {
 _EVENT_NAME = re.compile(r"(?<!^)(?=[A-Z])")
 
 
-class DenyTools:
-    """终端适配器尚未配置 Runtime 或权限策略。"""
+@dataclass(frozen=True, slots=True)
+class PermissionPrompt:
+    """策略明确选择向终端公开的审批说明。"""
 
-    async def authorize(self, tool, args, context, *, on_waiting):
-        return PermissionDecision("deny", "No tool permission policy configured")
+    summary: str
+    target: str | None = None
+
+
+type ToolPolicy = Callable[[ToolSpec, BaseModel], PermissionDecision | PermissionPrompt]
 
 
 class RpcKernel:
-    def __init__(self, output: TextIO, *, store: SessionStore | None = None) -> None:
+    def __init__(
+        self, output: TextIO, *, store: SessionStore | None = None, tools: ToolRegistry | None = None,
+        permission_policy: ToolPolicy | None = None, approval_timeout_s: float = 60.0,
+    ) -> None:
+        if not math.isfinite(approval_timeout_s) or approval_timeout_s <= 0:
+            raise ValueError("Approval timeout must be finite and positive")
         self._output = output
         self._workspace = str(Path.cwd())
         self._provider = os.environ.get("MCODE_PROVIDER", "openai")
@@ -74,6 +90,66 @@ class RpcKernel:
         self._ephemeral_history: tuple[Message, ...] = ()
         self._context_window: int | None = None
         self._max_output_tokens: int | None = None
+        self._tools = tools
+        self._tasks_enabled = os.environ.get("MCODE_TASKS") == "1"
+        self._permission_policy = permission_policy
+        self._approval_timeout_s = approval_timeout_s
+        self._approvals: dict[tuple[str, str], tuple[asyncio.Future[PermissionDecision], CancellationToken]] = {}
+
+    async def authorize(
+        self, tool: ToolSpec, args: BaseModel, context: ToolExecutionContext, *, on_waiting: Callable[[], None],
+    ) -> PermissionDecision:
+        if self._permission_policy is not None:
+            decision = self._permission_policy(tool, args)
+        elif self._tasks_enabled and self._session is not None and tool.name == "todo" and tool.input_model is TaskInput:
+            assert isinstance(args, TaskInput)
+            decision = (
+                PermissionDecision("allow") if args.action == "list"
+                else PermissionPrompt(f"Task list operation: {args.action}", str(args.id) if args.id else None)
+            )
+        else:
+            decision = PermissionDecision("deny", "No tool permission policy configured")
+        if isinstance(decision, PermissionDecision):
+            return decision
+        state = self._harness.state if self._harness else None
+        token = context.cancellation_token
+        if not isinstance(decision, PermissionPrompt) or state is None or token.is_cancelled():
+            return PermissionDecision("deny", "Approval could not be requested")
+        key = (state.run_id, context.tool_call_id)
+        if key in self._approvals:
+            return PermissionDecision("deny", "Approval is already pending")
+        future = asyncio.get_running_loop().create_future()
+        self._approvals[key] = (future, token)
+        try:
+            on_waiting()
+            self._publish(
+                "permission_requested", {
+                    "tool_call_id": context.tool_call_id, "tool_name": tool.name,
+                    "summary": decision.summary, "target": decision.target,
+                },
+                run_id=state.run_id, session_id=state.session_id, branch_id=state.branch_id,
+            )
+            async with asyncio.timeout(self._approval_timeout_s):
+                return await future
+        except TimeoutError:
+            return PermissionDecision("deny", "Tool approval timed out")
+        finally:
+            self._approvals.pop(key, None)
+
+    def _resolve_permission(self, params: dict) -> bool:
+        run_id = self._string(params.get("run_id"), "run_id")
+        call_id = self._string(params.get("tool_call_id"), "tool_call_id")
+        decision = params.get("decision")
+        if decision not in ("allow", "deny"):
+            raise ValueError("Expected an allow or deny decision")
+        pending = self._approvals.get((run_id, call_id))
+        if pending is None:
+            return False
+        future, token = pending
+        if future.done() or token.is_cancelled():
+            return False
+        future.set_result(PermissionDecision(decision))
+        return True
 
     def _write(self, record: dict) -> None:
         print(json.dumps({"jsonrpc": "2.0", **record}, ensure_ascii=False), file=self._output, flush=True)
@@ -137,8 +213,15 @@ class RpcKernel:
                 base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
                 max_retries=0,
             ))
+            tools = self._tools
+            if self._tasks_enabled and self._session is not None:
+                tools = ToolRegistry()
+                if self._tools is not None:
+                    for tool in self._tools.list():
+                        tools.register(tool)
+                tools.register(task_tool(self._store.task_path(self._session.session_id)))
             self._harness = Harness(
-                llm, permission_gate=DenyTools(), observers=(self._event,),
+                llm, permission_gate=self, tools=tools, observers=(self._event,),
                 context_window=self._context_window or self._positive_int(os.environ.get("MCODE_CONTEXT_WINDOW")),
                 max_output_tokens=self._max_output_tokens or self._positive_int(os.environ.get("MCODE_MAX_OUTPUT_TOKENS")),
             )
@@ -189,6 +272,8 @@ class RpcKernel:
         if self._session is not None and self._session is not session:
             await self._session.close()
         self._session = session
+        if self._tasks_enabled:
+            self._harness = None
         self._ephemeral = session is None
         self._ephemeral_history = ()
         history = await self._history()
@@ -215,6 +300,9 @@ class RpcKernel:
             raise ValueError("Model must be a string")
         context_window = self._positive_int(params.get("context_window", self._context_window))
         max_output_tokens = self._positive_int(params.get("max_output_tokens", self._max_output_tokens))
+        tasks_enabled = params.get("enable_tasks", self._tasks_enabled)
+        if type(tasks_enabled) is not bool:
+            raise ValueError("enable_tasks must be a boolean")
         resume = params.get("resume")
         title = self._string(params.get("name"), "name", optional=True)
         workspace = str(Path(params.get("workspace") or self._workspace).resolve())
@@ -236,6 +324,8 @@ class RpcKernel:
         else:
             history = await self._history()
         self._workspace = workspace
+        if tasks_enabled != self._tasks_enabled:
+            self._tasks_enabled, self._harness = tasks_enabled, None
         if (model, context_window, max_output_tokens) != (self._model, self._context_window, self._max_output_tokens):
             self._model, self._context_window, self._max_output_tokens = model, context_window, max_output_tokens
             self._harness = None
@@ -243,8 +333,8 @@ class RpcKernel:
 
     async def _prompt(self, request_id: int | str, content: MessageContent) -> None:
         try:
-            harness = self._get_harness()
             await self._ensure_session()
+            harness = self._get_harness()
             result = await harness.run(
                 content, session=self._session, messages=self._ephemeral_history,
                 system_prompt=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
@@ -336,6 +426,8 @@ class RpcKernel:
                 if self._session is not None and self._session.session_id == session_id:
                     await self._session.close()
                     self._session = None
+                    if self._tasks_enabled:
+                        self._harness = None
                     try:
                         await self._store.delete(session_id)
                     except SessionError:
@@ -391,6 +483,8 @@ class RpcKernel:
                     result = {"queued": self._enqueue(self._content(params.get("message")), method == "steer")}
                 case "abort":
                     result = {"aborted": self._harness.abort() if self._harness else False}
+                case "permission_reply":
+                    result = {"accepted": self._resolve_permission(params)}
                 case "clear_queue":
                     if self._harness:
                         self._harness.clear_queue()

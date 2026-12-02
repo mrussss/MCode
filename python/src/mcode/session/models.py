@@ -1,4 +1,4 @@
-"""Versioned records and public snapshots for the Session log."""
+"""会话日志的版本化记录和对外快照。"""
 
 from datetime import UTC, datetime
 from typing import Annotated, Literal

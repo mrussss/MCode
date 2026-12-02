@@ -1,4 +1,4 @@
-"""Identify runs with durable starts and no durable terminal marker."""
+"""识别已写入启动记录但缺少终态记录的运行。"""
 
 from .models import RunInterrupted
 from .tree import SessionTree

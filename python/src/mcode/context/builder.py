@@ -1,4 +1,4 @@
-"""Preserve complete tool exchanges and choose cuts at user-turn boundaries."""
+"""保留完整的工具交互，并在用户轮次之间选择裁剪位置。"""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -9,6 +9,7 @@ class ContextMessage:
     message: dict
     entry_id: str | None = None
     run_id: str | None = None
+    unknown_tool: bool = False
 
 
 def _tool_calls(message: dict) -> list:
@@ -16,7 +17,7 @@ def _tool_calls(message: dict) -> list:
 
 
 def complete_exchanges(history: Sequence[ContextMessage]) -> tuple[list[ContextMessage], bool]:
-    """Exclude orphan results and entire incomplete exchanges from a model view."""
+    """保留真实工具结果，为缺失结果生成仅供模型使用的占位消息。"""
     visible = []
     skipped = False
     index = 0
@@ -33,18 +34,34 @@ def complete_exchanges(history: Sequence[ContextMessage]) -> tuple[list[ContextM
             continue
 
         ids = [call.get("id") if isinstance(call, dict) else None for call in calls]
-        results = []
-        while (index < len(history) and len(results) < len(ids)
-               and history[index].message.get("role") == "tool"):
-            results.append(history[index])
+        results = {}
+        allowed_ids = {key for key in ids if isinstance(key, str) and key}
+        valid_ids = len(allowed_ids) == len(ids)
+        while index < len(history) and history[index].message.get("role") == "tool":
+            result = history[index]
             index += 1
-        result_ids = [(result.message.get("metadata") or {}).get("tool_call_id") for result in results]
-        if (all(isinstance(key, str) and key for key in ids) and len(set(ids)) == len(ids)
-                and all(isinstance(key, str) and key for key in result_ids)
-                and len(ids) == len(result_ids) and set(ids) == set(result_ids)):
-            visible.extend([item, *results])
-        else:
+            key = (result.message.get("metadata") or {}).get("tool_call_id")
+            if valid_ids and isinstance(key, str) and key in allowed_ids and key not in results:
+                results[key] = result
+            else:
+                skipped = True
+        if not valid_ids:
             skipped = True
+            continue
+        visible.append(item)
+        if len(results) == len(ids):
+            visible.extend(results.values())
+            continue
+        skipped = True
+        for key, call in zip(ids, calls, strict=True):
+            if key in results:
+                visible.append(results[key])
+                continue
+            visible.append(ContextMessage({
+                "role": "tool",
+                "content": "UNKNOWN: The tool execution outcome is unconfirmed. Inspect external state before retrying.",
+                "metadata": {"tool_call_id": key, "tool_name": call.get("name"), "outcome": "unknown"},
+            }, run_id=item.run_id, unknown_tool=True))
     return visible, skipped
 
 
@@ -61,12 +78,12 @@ _TRUNCATED = "\n[Tool output truncated for the model context]"
 def fit_tool_outputs(
     history: list[ContextMessage], budget: int, estimate: Callable[[list[ContextMessage]], int],
 ) -> list[ContextMessage]:
-    """Reduce large tool text only when the complete request would exceed the hard limit."""
+    """仅在完整请求超过预算硬上限时截断过长的工具输出。"""
     def capped(limit: int) -> list[ContextMessage]:
         result = []
         for item in history:
             content = item.message.get("content")
-            if item.message.get("role") != "tool":
+            if item.message.get("role") != "tool" or item.unknown_tool:
                 result.append(item)
                 continue
             if isinstance(content, str) and len(content) > limit + len(_TRUNCATED):
@@ -86,7 +103,7 @@ def fit_tool_outputs(
         return [len(part["text"]) for part in content if part.get("type") == "text"]
 
     largest = max(
-        (length for item in history if item.message.get("role") == "tool"
+        (length for item in history if item.message.get("role") == "tool" and not item.unknown_tool
          for length in text_lengths(item.message["content"])),
         default=0,
     )

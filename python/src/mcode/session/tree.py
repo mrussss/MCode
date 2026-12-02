@@ -1,4 +1,4 @@
-"""Replay and validate Session state independently of its storage."""
+"""独立于存储层回放和校验会话状态。"""
 
 from collections.abc import Iterable
 
