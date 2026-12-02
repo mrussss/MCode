@@ -7,6 +7,7 @@ from mcode.context import ContextManager, ContextRequest
 from mcode.context.compaction import SUMMARY_FIELDS
 from mcode.context.errors import ContextBudgetExceeded
 from mcode.session import SessionStore
+from mcode.session.errors import SessionPersistenceError
 
 
 def request(snapshot, *, window=1000):
@@ -70,10 +71,33 @@ def test_bad_summary_never_persists(tmp_path):
 
         async with await SessionStore(tmp_path).create() as session:
             for i in range(3):
-                await session.append_message({"role": "user", "content": "a " * 250}, commit_id=str(i))
+                await session.append_message({"role": "user", "content": "a " * 250}, commit_id=f"user-{i}")
+                await session.append_message({"role": "assistant", "content": "reply"}, commit_id=f"assistant-{i}")
             snapshot = await session.get_history()
             manager = ContextManager(summarizer=summarize)
             with pytest.raises(ContextBudgetExceeded):
+                await manager.prepare(request(snapshot), session=session)
+            assert (await session.get_history()).entries == snapshot.entries
+
+    asyncio.run(exercise())
+
+
+def test_persistence_failure_cannot_publish_a_compacted_view(tmp_path, monkeypatch):
+    async def exercise():
+        async def summarize(messages, output_tokens):
+            return json.dumps({key: "earlier fact" for key in SUMMARY_FIELDS})
+
+        async def fail(*args, **kwargs):
+            raise SessionPersistenceError("Injected compaction write failure")
+
+        async with await SessionStore(tmp_path).create() as session:
+            await session.append_message({"role": "user", "content": "a " * 225}, commit_id="a")
+            await session.append_message({"role": "assistant", "content": "b " * 40}, commit_id="b")
+            await session.append_message({"role": "user", "content": "continue"}, commit_id="c")
+            snapshot = await session.get_history()
+            monkeypatch.setattr(session, "append_compaction", fail)
+            manager = ContextManager(summarizer=summarize)
+            with pytest.raises(SessionPersistenceError):
                 await manager.prepare(request(snapshot), session=session)
             assert (await session.get_history()).entries == snapshot.entries
 

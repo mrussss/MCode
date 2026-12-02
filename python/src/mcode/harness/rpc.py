@@ -205,7 +205,8 @@ class RpcKernel:
 
     async def _resume(self, session_id: str) -> dict:
         if self._session is not None and self._session.session_id == session_id:
-            return await self._history()
+            await self._session.close()
+            self._session = None
         return await self._select(await self._store.open(session_id))
 
     async def _initialize(self, params: dict) -> dict:

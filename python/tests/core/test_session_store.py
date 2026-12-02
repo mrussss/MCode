@@ -61,3 +61,70 @@ def test_reject_middle_corruption_and_unknown_version(tmp_path):
             await store.open(session.session_id)
 
     asyncio.run(exercise())
+
+
+def test_complete_invalid_tail_is_quarantined_and_duplicate_entry_rejected(tmp_path):
+    from mcode.session.errors import DuplicateEntryError
+
+    async def exercise():
+        store = SessionStore(tmp_path)
+        async with await store.create() as session:
+            entry = await session.append_message({"role": "user", "content": "hi"}, commit_id="a")
+        path = tmp_path / f"{session.session_id}.jsonl"
+        prefix = path.read_bytes()
+        with path.open("ab") as log:
+            log.write(b"{bad record}\n")
+        async with await store.open(session.session_id) as opened:
+            assert len((await opened.get_history()).messages) == 1
+        assert path.read_bytes().startswith(prefix)
+        marker = json.loads(path.read_bytes().splitlines()[-1])
+        assert marker["record_type"] == "TailRecovered"
+        assert marker["offset"] == len(prefix)
+        assert (tmp_path / marker["quarantine"]).read_bytes() == b"{bad record}\n"
+
+        with path.open("ab") as log:
+            log.write(entry.model_dump_json().encode() + b"\n")
+        with pytest.raises(DuplicateEntryError):
+            await store.open(session.session_id)
+
+    asyncio.run(exercise())
+
+
+def test_writer_lease_is_exclusive_across_processes(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    worker = """
+import asyncio
+import sys
+
+from mcode.session import SessionStore
+from mcode.session.errors import SessionBusyError
+
+async def main():
+    store = SessionStore(sys.argv[1])
+    async with await store.open(sys.argv[2], read_only=True) as snapshot:
+        assert (await snapshot.get_history()).info.session_id == sys.argv[2]
+    try:
+        async with await store.open(sys.argv[2]):
+            pass
+    except SessionBusyError:
+        raise SystemExit(73)
+
+asyncio.run(main())
+"""
+
+    async def exercise():
+        store = SessionStore(tmp_path)
+        async with await store.create() as held:
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+            cmd = [sys.executable, "-c", worker, str(tmp_path), held.session_id]
+            child = subprocess.run(cmd, env=env, capture_output=True, timeout=15)
+            assert child.returncode == 73, child.stderr.decode()
+            async with await store.create() as independent:
+                assert independent.session_id != held.session_id
+        child = subprocess.run(cmd, env=env, capture_output=True, timeout=15)
+        assert child.returncode == 0, child.stderr.decode()
+
+    asyncio.run(exercise())

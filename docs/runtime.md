@@ -70,3 +70,18 @@ for an in-memory conversation. `MCODE_SESSION_DIR` overrides the storage
 directory. `MCODE_CONTEXT_WINDOW` and `MCODE_MAX_OUTPUT_TOKENS` configure the
 request budget. The default unknown window is 16,384 tokens, and the default
 output reserve is 4,096 tokens.
+
+## Verification
+
+The runtime tests cover restart and resume through the TUI, process exit
+during a tool call, writer contention across processes, separate summaries
+on two branches, and the cancellation boundary while an observer is blocked.
+The terminal run marker is committed before observers receive the end event.
+Image attachments are budgeted independently of their transport encoding.
+
+Run the append benchmark from `python/` with
+`PYTHONPATH=src .venv/bin/python scripts/benchmark_session.py`.
+A local run with 10,000 messages measured a median single append of 5.283 ms
+and a p95 of 7.375 ms. The batch append took 35.798 ms, a full writable reopen
+took 195.080 ms, and history tree replay took 43.030 ms. Individual appends
+and the batch both included a file sync. Timings reflect the local filesystem.

@@ -8,12 +8,12 @@ from mcode.session.tree import SessionTree
 def test_tree_replay_and_fork():
     header = SessionCreated(session_id="session", branch_id="main", title="Tree")
     first = MessageEntry(
-        session_id="session", branch_id="main", parent_id=None, message={"role": "user"},
+        session_id="session", branch_id="main", parent_id=None, message={"role": "user", "content": "hello"},
         sequence=0, commit_id="first",
     )
     second = MessageEntry(
         session_id="session", branch_id="main", parent_id=first.entry_id,
-        message={"role": "assistant"}, sequence=1, commit_id="second",
+        message={"role": "assistant", "content": "hi"}, sequence=1, commit_id="second",
     )
     fork = BranchCreated(
         session_id="session", branch_id="fork", name="Fork", parent_branch_id="main",

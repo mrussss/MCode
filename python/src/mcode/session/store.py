@@ -15,17 +15,26 @@ from .recovery import interrupted_run
 from .tree import SessionTree
 
 
+def _canonical_uuid(value: object) -> bool:
+    try:
+        return isinstance(value, str) and str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
 def decode_records(records: list[dict]) -> list[SessionRecord]:
     decoded = []
     for index, raw in enumerate(records, 1):
         version = raw.get("schema_version")
         if type(version) is not int or version != 1:
             raise SessionSchemaVersionError(f"Unsupported session schema at record {index}")
-        required = {"record_id", "timestamp"}
+        identity = ["record_id", "session_id"]
         if raw.get("record_type") in ("MessageEntry", "CompactionEntry"):
-            required.add("entry_id")
-        if not required.issubset(raw):
-            raise SessionCorruptionError(f"Missing identity fields at record {index}")
+            identity.append("entry_id")
+        if "branch_id" in raw:
+            identity.append("branch_id")
+        if "timestamp" not in raw or not all(_canonical_uuid(raw.get(field)) for field in identity):
+            raise SessionCorruptionError(f"Invalid identity fields at record {index}")
         try:
             decoded.append(RECORD.validate_python(raw))
         except ValidationError as error:
@@ -38,13 +47,9 @@ class SessionStore:
         self.root = Path(root) if root is not None else Path.home() / ".mcode" / "sessions"
 
     def _path(self, session_id: str) -> Path:
-        try:
-            canonical = str(UUID(session_id))
-        except (ValueError, TypeError, AttributeError):
-            raise SessionNotFoundError("Invalid session ID") from None
-        if canonical != session_id:
+        if not _canonical_uuid(session_id):
             raise SessionNotFoundError("Invalid session ID")
-        return self.root / (canonical + ".jsonl")
+        return self.root / (session_id + ".jsonl")
 
     async def create(self, title: str | None = None) -> Session:
         session_id = new_id()
@@ -86,7 +91,7 @@ class SessionStore:
             except SessionNotFoundError:
                 continue
             async with session:
-                sessions.append((await session.get_history()).info)
+                sessions.append(await session.get_info())
         return sorted(sessions, key=lambda info: info.updated_at, reverse=True)
 
     async def delete(self, session_id: str) -> None:

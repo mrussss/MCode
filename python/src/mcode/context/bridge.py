@@ -48,10 +48,11 @@ def bind_history(request: ContextRequest, snapshot: SessionSnapshot | None) -> C
             if tail != entry.retained_tail_entry_ids:
                 raise ContextHistoryError("Invalid compaction tail on this branch")
             visible = [
-                ContextMessage(message.message, message.entry_id)
+                ContextMessage(message.message, message.entry_id, message.run_id)
                 for message in messages if positions[message.entry_id] > covered and not instruction(message.message)
             ]
             return ContextHistory(visible, entry)
     return ContextHistory([
-        ContextMessage(entry.message, entry.entry_id) for entry in messages if not instruction(entry.message)
+        ContextMessage(entry.message, entry.entry_id, entry.run_id)
+        for entry in messages if not instruction(entry.message)
     ])

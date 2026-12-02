@@ -163,6 +163,7 @@ async def run_agent_loop(
     defer_followups: bool = False,
     additional_inputs: Sequence[MessageContent] = (),
     max_output_tokens: int | None = None,
+    on_execution_finished: Callable[[AgentEnd], Awaitable[AgentEnd]] | None = None,
 ) -> AsyncGenerator[Event]:
     """输出单一事件流，并将已提交的消息写入本次运行历史。"""
     # 积压达到阈值后，模型增量等待，工具进度可丢弃，关键事件继续按序交付。
@@ -307,6 +308,11 @@ async def run_agent_loop(
                     current = await accept_all(queued)
         except RunCancelled:
             stop_reason = "cancelled"
+        except asyncio.CancelledError:
+            token.cancel("external")
+            stop_reason = "cancelled"
+            if asyncio.current_task().cancelling():
+                raise
         except Exception as error:
             logger.debug("Core execution failed", exc_info=error)
             error_code = type(error).__name__
@@ -317,8 +323,13 @@ async def run_agent_loop(
             queue.close()
             if not defer_followups or stop_reason in ("error", "cancelled", "blocked"):
                 queue.clear()
-            emit(AgentEnd(stop_reason, iteration, final_text, fatal, blocked_at_start, error_code))
-            pending.put_nowait(None)
+            ending = AgentEnd(stop_reason, iteration, final_text, fatal, blocked_at_start, error_code)
+            try:
+                if on_execution_finished is not None:
+                    ending = await on_execution_finished(ending)
+                emit(ending)
+            finally:
+                pending.put_nowait(None)
 
     dispatcher.registry.begin_run()
     producer = asyncio.create_task(run())

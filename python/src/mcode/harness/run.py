@@ -255,7 +255,7 @@ class Harness:
                 except Exception as error:
                     queue.close()
                     queue.clear()
-                    return await self._finish(self._execution_error(error), history, None, observers, delivery)
+                    return await self._fail(error, history, None, observers, delivery)
                 self._state = replace(self._state, branch_id=snapshot.branch.branch_id)
             try:
                 if session is not None:
@@ -266,7 +266,7 @@ class Harness:
             except Exception as error:
                 queue.close()
                 queue.clear()
-                return await self._finish(self._execution_error(error), history, session, observers, delivery)
+                return await self._fail(error, history, session, observers, delivery)
 
             if session is None or result.state.status != RunStatus.COMPLETED or token.is_cancelled():
                 return result
@@ -341,12 +341,16 @@ class Harness:
                 ))
             return PreparedRequest([Message.model_validate(message) for message in view.messages], tuple(events))
 
-        ending = AgentEnd("error", 0, "", "Core ended without a terminal event", error_code="RunExecutionError")
+        async def finish(event: AgentEnd) -> AgentEnd:
+            return await self._record_terminal(event, session)
+
+        ending = None
         async for event in run_agent_loop(
             self._provider, self._dispatcher, self.hooks, queue, token, self._policy, history, inputs[0],
             system_prompt, on_message_committed=commit, prepare_context=prepare,
             defer_followups=session is not None, additional_inputs=inputs[1:],
             max_output_tokens=self._max_output_tokens if isinstance(self._provider, LLM) else None,
+            on_execution_finished=finish,
         ):
             if isinstance(event, AgentEnd):
                 ending = event
@@ -354,40 +358,51 @@ class Harness:
             if isinstance(event, AgentStart):
                 self._set_running()
             await self._notify(event, observers, delivery)
-        return await self._finish(ending, history, session, observers, delivery)
+        if ending is None:
+            raise RuntimeError("Core ended without a terminal event")
+        return await self._deliver_terminal(ending, history, observers, delivery)
 
-    @staticmethod
-    def _execution_error(error: Exception) -> AgentEnd:
-        code = type(error).__name__
-        return AgentEnd("error", 0, "", str(error) or code, error_code=code)
-
-    async def _finish(
-        self, ending: AgentEnd, history: list[Message], session: Session | None,
+    async def _fail(
+        self, error: Exception, history: list[Message], session: Session | None,
         observers: tuple[Observer, ...], delivery: CancellationToken,
     ) -> RunResult:
+        code = type(error).__name__
+        ending = await self._record_terminal(AgentEnd("error", 0, "", str(error) or code, error_code=code), session)
+        return await self._deliver_terminal(ending, history, observers, delivery)
+
+    async def _record_terminal(self, ending: AgentEnd, session: Session | None) -> AgentEnd:
         assert self._state is not None
-        if not ending.blocked_at_start:
-            self._set_running()
-        status = {
+        if session is not None:
+            try:
+                await session.finish_run(self._state.run_id, self._status(ending), ending.stop_reason)
+            except Exception as error:
+                logger.exception("Could not record the terminal run status")
+                return replace(
+                    ending, stop_reason="error", error="Could not persist the terminal run status",
+                    error_code=type(error).__name__,
+                )
+        return ending
+
+    @staticmethod
+    def _status(ending: AgentEnd) -> RunStatus:
+        return {
             "cancelled": RunStatus.CANCELLED,
             "error": RunStatus.FAILED,
             "blocked": RunStatus.BLOCKED,
         }.get(ending.stop_reason, RunStatus.COMPLETED)
-        if session is not None:
-            try:
-                await session.finish_run(self._state.run_id, status, ending.stop_reason)
-            except Exception as error:
-                logger.exception("Could not record the terminal run status")
-                status = RunStatus.FAILED
-                ending = replace(
-                    ending, stop_reason="error", error="Could not persist the terminal run status",
-                    error_code=type(error).__name__,
-                )
+
+    async def _deliver_terminal(
+        self, ending: AgentEnd, history: list[Message], observers: tuple[Observer, ...],
+        delivery: CancellationToken,
+    ) -> RunResult:
+        assert self._state is not None
+        if not ending.blocked_at_start:
+            self._set_running()
+        await self._notify(ending, observers, delivery)
         self._state = replace(
-            self._state, status=status, finished_at=datetime.now(UTC), stop_reason=ending.stop_reason,
+            self._state, status=self._status(ending), finished_at=datetime.now(UTC), stop_reason=ending.stop_reason,
             error=ending.error, error_code=ending.error_code,
         )
-        await self._notify(ending, observers, delivery)
         return RunResult(self._state, tuple(history), ending.final_text)
 
     @staticmethod

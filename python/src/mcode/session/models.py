@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 
 def now() -> datetime:
@@ -120,6 +120,20 @@ class MessageEntry(Entry):
     run_id: str | None = None
     commit_id: str = Field(min_length=1)
     sequence: int = Field(ge=0)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, message: dict) -> dict:
+        if message.get("role") not in ("user", "assistant", "tool", "system", "developer"):
+            raise ValueError("Invalid message role")
+        content = message.get("content")
+        if not isinstance(content, str) and (
+            not isinstance(content, list) or not all(isinstance(block, dict) for block in content)
+        ):
+            raise ValueError("Message content must contain text or structured blocks")
+        if message.get("metadata") is not None and not isinstance(message["metadata"], dict):
+            raise ValueError("Message metadata must be an object")
+        return message
 
 
 class CompactionData(SessionModel):

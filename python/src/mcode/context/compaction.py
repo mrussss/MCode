@@ -53,6 +53,31 @@ def _groups(history: list[ContextMessage]) -> Iterator[list[ContextMessage]]:
         index += size
 
 
+def _summary_payload(items: list[ContextMessage], previous: dict[str, str] | None) -> list[dict]:
+    images = []
+    history = []
+    for item in items:
+        message = item.message
+        content = message.get("content")
+        if isinstance(content, list):
+            blocks = []
+            for block in content:
+                if block.get("type") == "image":
+                    images.append(block)
+                    block = {"type": "image_reference", "attachment": len(images)}
+                blocks.append(block)
+            message = {**message, "content": blocks}
+        history.append(message)
+    evidence = json.dumps(
+        {"previous_summary": previous, "history": history}, ensure_ascii=False, separators=(",", ":"),
+    )
+    content = [{"type": "text", "text": evidence}, *images] if images else evidence
+    return [
+        {"role": "system", "content": _SUMMARY_PROMPT},
+        {"role": "user", "content": content},
+    ]
+
+
 async def summarize(
     request: ContextRequest, history: list[ContextMessage], previous: dict[str, str] | None,
     summarizer: Summarizer, estimator: TokenEstimator, policy: BudgetPolicy,
@@ -63,21 +88,12 @@ async def summarize(
     )
     budget, _ = policy.resolve(summary_request)
 
-    def payload(items: list[ContextMessage]) -> list[dict]:
-        return [
-            {"role": "system", "content": _SUMMARY_PROMPT},
-            {"role": "user", "content": json.dumps(
-                {"previous_summary": previous, "history": [item.message for item in items]},
-                ensure_ascii=False, separators=(",", ":"),
-            )},
-        ]
-
     def estimate(items: list[ContextMessage]) -> int:
-        return estimator.estimate(summary_request, payload(items))
+        return estimator.estimate(summary_request, _summary_payload(items, previous))
 
     async def submit(items: list[ContextMessage]) -> dict[str, str]:
         try:
-            text = (await summarizer(payload(items), summary_request.max_output_tokens)).strip()
+            text = (await summarizer(_summary_payload(items, previous), summary_request.max_output_tokens)).strip()
             if text.startswith("```") and text.endswith("```") and "\n" in text:
                 text = text.split("\n", 1)[1][:-3].strip()
             return validate_summary(json.loads(text))

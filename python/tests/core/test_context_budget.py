@@ -44,3 +44,14 @@ def test_complete_parallel_exchanges_and_truncation():
     assert "truncated" in fitted[3].message["content"]
     assert fitted[3].message["metadata"] == a.message["metadata"]
     assert len(a.message["content"]) == 1000
+
+
+def test_image_attachment_uses_a_vision_budget_instead_of_base64_text():
+    estimator = TokenEstimator(unknown_image_tokens=2000)
+    request = ContextRequest(model="test", messages=[])
+    block = {"type": "image", "mime_type": "image/png", "data": "AX" * 200_000}
+    messages = [{"role": "user", "content": [block]}]
+    count = estimator.raw(request, messages)
+    assert 2000 <= count < 2300
+    assert estimator.raw(request, [{"role": "user", "content": [{**block, "data": "AX"}]}]) == count
+    assert len(block["data"]) == 400_000

@@ -6,7 +6,7 @@ from copy import deepcopy
 from .errors import InvalidBranchOperationError, SessionBusyError, SessionPersistenceError
 from .models import (
     ActiveBranchChanged, BranchCreated, BranchInfo, CompactionData, CompactionEntry, MessageEntry,
-    RunFinished, RunStarted, SessionRecord, SessionSnapshot, SessionTreeSnapshot, new_id,
+    RunFinished, RunStarted, SessionInfo, SessionRecord, SessionSnapshot, SessionTreeSnapshot, new_id,
 )
 from .storage import SessionStorage
 from .tree import SessionTree
@@ -83,6 +83,11 @@ class Session:
                 info=self._tree.info, branch=branch, entries=self._tree.path(branch.head_entry_id),
                 interrupted_runs=tuple(run for run in self._tree.interrupted if run.branch_id == branch.branch_id),
             ).model_copy(deep=True)
+
+    async def get_info(self) -> SessionInfo:
+        async with self._lock:
+            self._ensure_open()
+            return self._tree.info.model_copy(deep=True)
 
     async def get_tree(self) -> SessionTreeSnapshot:
         async with self._lock:

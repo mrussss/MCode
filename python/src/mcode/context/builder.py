@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 class ContextMessage:
     message: dict
     entry_id: str | None = None
+    run_id: str | None = None
 
 
 def _tool_calls(message: dict) -> list:
@@ -31,9 +32,10 @@ def complete_exchanges(history: Sequence[ContextMessage]) -> tuple[list[ContextM
             visible.append(item)
             continue
 
-        ids = [call.get("id") for call in calls]
+        ids = [call.get("id") if isinstance(call, dict) else None for call in calls]
         results = []
-        while index < len(history) and history[index].message.get("role") == "tool":
+        while (index < len(history) and len(results) < len(ids)
+               and history[index].message.get("role") == "tool"):
             results.append(history[index])
             index += 1
         result_ids = [(result.message.get("metadata") or {}).get("tool_call_id") for result in results]
@@ -47,7 +49,10 @@ def complete_exchanges(history: Sequence[ContextMessage]) -> tuple[list[ContextM
 
 
 def turn_starts(history: Sequence[ContextMessage]) -> list[int]:
-    return [0, *(i for i, item in enumerate(history) if i and item.message.get("role") == "user")]
+    return [
+        0, *(i for i, item in enumerate(history) if i and item.message.get("role") == "user"
+             and (history[i - 1].message.get("role") != "user" or history[i - 1].run_id != item.run_id)),
+    ]
 
 
 _TRUNCATED = "\n[Tool output truncated for the model context]"
