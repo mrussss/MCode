@@ -8,6 +8,7 @@ import {
   JsonRpcNotification,
   JsonRpcRequest,
   JsonRpcResponse,
+  type BranchInfo,
   type MessageContent,
 } from "./protocol.js";
 
@@ -41,6 +42,7 @@ export interface InitializeResult {
   session_id?: string;
   session_file?: string;
   session_name?: string;
+  branch?: BranchInfo;
   debug?: boolean;
   messages?: SessionMessage[];
 }
@@ -57,6 +59,8 @@ export interface PythonKernelClientOptions {
   sessionName?: string;
   thinking?: string;
   noSession?: boolean;
+  contextWindow?: number;
+  maxOutputTokens?: number;
   newSession?: boolean;
   debug?: boolean;
 }
@@ -169,6 +173,8 @@ export class PythonKernelClient extends EventEmitter {
       thinking: this.options.thinking,
       no_session: this.options.noSession,
       new_session: this.options.newSession,
+      context_window: this.options.contextWindow,
+      max_output_tokens: this.options.maxOutputTokens,
       debug: this.options.debug || false,
     })) as InitializeResult;
     return res;
@@ -247,7 +253,10 @@ export class PythonKernelClient extends EventEmitter {
         if (pending) {
           this.pendingRequests.delete(res.id);
           if (res.error) {
-            pending.reject(new Error(res.error.message));
+            pending.reject(Object.assign(new Error(res.error.message), {
+              code: res.error.code,
+              data: res.error.data,
+            }));
           } else {
             pending.resolve(res.result);
           }
@@ -279,6 +288,7 @@ export class PythonKernelClient extends EventEmitter {
     const req: JsonRpcRequest = {
       jsonrpc: "2.0",
       id,
+      request_id: id,
       method,
       params,
     };

@@ -1,3 +1,5 @@
+import type { RuntimeEventEnvelope } from "../protocol.js";
+
 export interface ContentThinking {
   type: "thinking";
   thinking: string;
@@ -102,6 +104,9 @@ export interface ContextCompactedSessionEvent {
   type: "context_compacted";
   tokensBefore?: number;
   tokensAfter?: number;
+  entryId?: string;
+  summary?: string;
+  inputBudget?: number;
 }
 
 export interface AutoRetryStartSessionEvent {
@@ -119,7 +124,7 @@ export interface AutoRetryEndSessionEvent {
   finalError?: string;
 }
 
-export type StandardSessionEvent =
+export type StandardSessionEvent = RuntimeEventEnvelope & (
   | AgentStartSessionEvent
   | TurnStartSessionEvent
   | TurnEndSessionEvent
@@ -133,7 +138,8 @@ export type StandardSessionEvent =
   | ContextCompactedSessionEvent
   | AutoRetryStartSessionEvent
   | AutoRetryEndSessionEvent
-  | Record<string, unknown>;
+  | Record<string, unknown>
+);
 
 /** 原样提取逐轮统计（usage / contextWindow）；缺失时为 undefined，便于调用方判断。 */
 function extractUsageStats(event: Record<string, unknown>): UsageStatsPassThrough {
@@ -181,6 +187,17 @@ export class EventTranslator {
       return null;
     }
 
+    const translated = this.translateEvent(event);
+    if (!translated) return null;
+    const envelope = Object.fromEntries(
+      ["event_id", "event_type", "timestamp", "run_id", "session_id", "branch_id"]
+        .filter((key) => key in event)
+        .map((key) => [key, event[key]]),
+    );
+    return { ...translated, ...envelope };
+  }
+
+  private translateEvent(event: Record<string, unknown>): StandardSessionEvent | null {
     const rawAttempt = event.attempt_id ?? event.attemptId;
     const attemptId = typeof rawAttempt === "number" ? rawAttempt : undefined;
     switch (event.type) {
@@ -458,6 +475,9 @@ export class EventTranslator {
           type: "context_compacted",
           tokensBefore,
           tokensAfter,
+          entryId: typeof event.entry_id === "string" ? event.entry_id : undefined,
+          summary: typeof event.summary === "string" ? event.summary : undefined,
+          inputBudget: typeof event.input_budget === "number" ? event.input_budget : undefined,
         };
       }
 

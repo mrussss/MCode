@@ -1,6 +1,7 @@
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
   id: number | string;
+  request_id?: number | string;
   method: string;
   params?: Record<string, unknown>;
 }
@@ -8,6 +9,8 @@ export interface JsonRpcRequest {
 export interface JsonRpcResponse {
   jsonrpc: "2.0";
   id: number | string;
+  request_id?: number | string;
+  success?: boolean;
   result?: unknown;
   error?: {
     code: number;
@@ -139,7 +142,46 @@ export interface AutoRetryEndEvent {
   final_error: string | null;
 }
 
-export type AgentEvent =
+export interface RuntimeEventEnvelope {
+  event_id?: string;
+  event_type?: string;
+  timestamp?: string;
+  run_id?: string | null;
+  session_id?: string | null;
+  branch_id?: string | null;
+}
+
+export interface SessionInfo {
+  session_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  active_branch_id: string;
+  schema_version: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface BranchInfo {
+  branch_id: string;
+  name: string;
+  parent_branch_id: string | null;
+  forked_from_entry_id: string | null;
+  head_entry_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HistoryEntry {
+  entry_id: string;
+  parent_id: string | null;
+  branch_id: string;
+  timestamp: string;
+  record_type: "MessageEntry" | "CompactionEntry";
+  message?: ChatMessage;
+  summary?: Record<string, string>;
+}
+
+export type AgentEvent = RuntimeEventEnvelope & (
   | AgentStartEvent
   | AgentEndEvent
   | TurnStartEvent
@@ -154,4 +196,9 @@ export type AgentEvent =
   | ToolCallUpdateEvent
   | ToolCallEndEvent
   | AutoRetryStartEvent
-  | AutoRetryEndEvent;
+  | AutoRetryEndEvent
+  | { type: "context_compacted"; entry_id: string; summary: string; tokens_before: number; tokens_after: number; input_budget: number }
+  | { type: "context_warning"; message: string }
+  | { type: "session_changed"; session: SessionInfo | null; branch: BranchInfo | null }
+  | { type: "branch_changed"; branch: BranchInfo }
+);

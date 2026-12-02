@@ -2,22 +2,54 @@
 
 import asyncio
 import json
+import logging
 import os
 import re
 import sys
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Thread
 from typing import Any, TextIO
+from uuid import uuid4
 
 from my_agent_llm import LLM, Config, Message, MessageContent
 from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
-from mcode.core.events import Event, MessageEnd, MessageStart
+from mcode.context.errors import ContextError
+from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart
+from mcode.session import CompactionEntry, Session, SessionStore
+from mcode.session.errors import SessionError, SessionNotFoundError
 from mcode.core.tools.dispatcher import PermissionDecision
 
+from .errors import HarnessError, RunAlreadyActiveError
 from .run import Harness
 
+logger = logging.getLogger(__name__)
+
+_ERROR_MESSAGES = {
+    "SessionNotFoundError": "Session does not exist.",
+    "SessionBusyError": "Session is in use.",
+    "SessionCorruptionError": "The session log is damaged.",
+    "SessionSchemaVersionError": "The session log uses an unsupported schema version.",
+    "SessionPersistenceError": "The session log could not be updated.",
+    "EntryNotFoundError": "The history entry does not exist.",
+    "InvalidBranchOperationError": "The branch operation is invalid for the current session.",
+    "RunAlreadyActiveError": "A run is already active.",
+    "ContextBudgetExceeded": "The conversation exceeds the model input budget.",
+    "ContextEstimationError": "The model input could not be estimated.",
+    "ContextHistoryError": "The model view could not be built from this branch.",
+    "CompactionError": "The conversation could not be compacted.",
+    "CompactionValidationError": "The summary model returned an invalid result.",
+    "MessageCommitError": "A conversation message could not be saved.",
+    "ProviderError": "The model request failed.",
+}
+_EVENT_TYPES = {
+    "agent_start": "run_started",
+    "message_update": "assistant_delta",
+    "tool_call_start": "tool_started",
+    "tool_call_end": "tool_completed",
+}
 _EVENT_NAME = re.compile(r"(?<!^)(?=[A-Z])")
 
 
@@ -29,26 +61,68 @@ class DenyTools:
 
 
 class RpcKernel:
-    def __init__(self, output: TextIO) -> None:
+    def __init__(self, output: TextIO, *, store: SessionStore | None = None) -> None:
         self._output = output
         self._workspace = str(Path.cwd())
         self._provider = os.environ.get("MCODE_PROVIDER", "openai")
         self._model = os.environ.get("MCODE_MODEL", "")
         self._harness: Harness | None = None
         self._prompt_task: asyncio.Task[None] | None = None
-        self._messages: tuple[Message, ...] = ()
+        self._store = store if store is not None else SessionStore(os.environ.get("MCODE_SESSION_DIR"))
+        self._session: Session | None = None
+        self._ephemeral = False
+        self._ephemeral_history: tuple[Message, ...] = ()
+        self._context_window: int | None = None
+        self._max_output_tokens: int | None = None
 
     def _write(self, record: dict) -> None:
         print(json.dumps({"jsonrpc": "2.0", **record}, ensure_ascii=False), file=self._output, flush=True)
 
+    def _reply(self, request_id: int | str | None, result: dict) -> None:
+        self._write({"id": request_id, "request_id": request_id, "success": True, "result": result})
+
+    def _error(self, request_id: int | str | None, code: int, kind: str, message: str) -> None:
+        self._write({
+            "id": request_id, "request_id": request_id, "success": False,
+            "error": {"code": code, "message": message, "data": {"kind": kind}},
+        })
+
+    def _publish(
+        self, name: str, payload: dict, *, event_type: str | None = None, run_id: str | None = None,
+        session_id: str | None = None, branch_id: str | None = None,
+    ) -> None:
+        self._write({"method": "event", "params": {
+            **payload, "type": name, "event_type": event_type or name, "event_id": str(uuid4()),
+            "timestamp": datetime.now(UTC).isoformat(), "run_id": run_id,
+            "session_id": session_id, "branch_id": branch_id, "payload": payload,
+        }})
+
     def _event(self, event: Event) -> None:
-        payload = {"type": _EVENT_NAME.sub("_", type(event).__name__).lower(), **asdict(event)}
+        name = _EVENT_NAME.sub("_", type(event).__name__).lower()
+        payload = asdict(event)
+        event_type = _EVENT_TYPES.get(name)
         if isinstance(event, MessageStart):
             payload["message"] = {"role": "assistant", "content": ""}
         if isinstance(event, MessageEnd):
+            if event.status == "committed":
+                event_type = "assistant_message_committed"
             payload["message"] = {"role": "assistant", "content": event.text}
             payload["usage"] = dict(event.usage)
-        self._write({"method": "event", "params": payload})
+        if isinstance(event, AgentEnd):
+            event_type = {
+                "error": "run_failed", "cancelled": "run_cancelled", "blocked": "run_blocked",
+            }.get(event.stop_reason, "run_completed")
+            if event.error:
+                payload["error"] = _ERROR_MESSAGES.get(event.error_code, "The run could not complete.")
+        if isinstance(event, AutoRetryStart):
+            payload["error_message"] = "The model request will be retried."
+        if isinstance(event, AutoRetryEnd) and event.final_error:
+            payload["final_error"] = "The model retry did not succeed."
+        state = self._harness.state if self._harness else None
+        self._publish(
+            name, payload, event_type=event_type, run_id=state.run_id if state else None,
+            session_id=state.session_id if state else None, branch_id=state.branch_id if state else None,
+        )
 
     def _get_harness(self) -> Harness:
         if self._harness is None:
@@ -63,80 +137,254 @@ class RpcKernel:
                 base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
                 max_retries=0,
             ))
-            self._harness = Harness(llm, permission_gate=DenyTools(), observers=(self._event,))
+            self._harness = Harness(
+                llm, permission_gate=DenyTools(), observers=(self._event,),
+                context_window=self._context_window or self._positive_int(os.environ.get("MCODE_CONTEXT_WINDOW")),
+                max_output_tokens=self._max_output_tokens or self._positive_int(os.environ.get("MCODE_MAX_OUTPUT_TOKENS")),
+            )
         return self._harness
 
     @staticmethod
     def _content(value: Any) -> MessageContent:
         return Message(role="user", content=value).content
 
+    @staticmethod
+    def _positive_int(value: Any) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, str) and value.isascii() and value.isdecimal():
+            value = int(value)
+        if type(value) is not int or value <= 0:
+            raise ValueError("Context settings must be positive integers")
+        return value
+
+    @staticmethod
+    def _string(value: Any, field: str, *, optional: bool = False) -> str | None:
+        if value is None and optional:
+            return None
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field} must be a nonempty string")
+        return value
+
+    def _selected(self) -> Session:
+        if self._session is None:
+            raise SessionNotFoundError("No session is selected")
+        return self._session
+
+    async def _history(self, branch_id: str | None = None) -> dict:
+        if self._session is None:
+            if branch_id is not None:
+                raise SessionNotFoundError("No session is selected")
+            return {"messages": [message.model_dump(mode="json") for message in self._ephemeral_history], "entries": []}
+        snapshot = await self._session.get_history(branch_id)
+        return {
+            "session_id": snapshot.info.session_id, "session_name": snapshot.info.title,
+            "session": snapshot.info.model_dump(mode="json"), "branch": snapshot.branch.model_dump(mode="json"),
+            "messages": [entry.message for entry in snapshot.messages],
+            "entries": [entry.model_dump(mode="json") for entry in snapshot.entries],
+            "interrupted_runs": [run.model_dump(mode="json") for run in snapshot.interrupted_runs],
+        }
+
+    async def _select(self, session: Session | None) -> dict:
+        if self._session is not None and self._session is not session:
+            await self._session.close()
+        self._session = session
+        self._ephemeral = session is None
+        self._ephemeral_history = ()
+        history = await self._history()
+        branch = history.get("branch", {})
+        self._publish(
+            "session_changed", {"session": history.get("session"), "branch": branch or None},
+            session_id=history.get("session_id"), branch_id=branch.get("branch_id"),
+        )
+        return history
+
+    async def _ensure_session(self) -> None:
+        if self._session is None and not self._ephemeral:
+            await self._select(await self._store.create())
+
+    async def _resume(self, session_id: str) -> dict:
+        if self._session is not None and self._session.session_id == session_id:
+            return await self._history()
+        return await self._select(await self._store.open(session_id))
+
+    async def _initialize(self, params: dict) -> dict:
+        model = params.get("model", self._model)
+        if not isinstance(model, str):
+            raise ValueError("Model must be a string")
+        context_window = self._positive_int(params.get("context_window", self._context_window))
+        max_output_tokens = self._positive_int(params.get("max_output_tokens", self._max_output_tokens))
+        resume = params.get("resume")
+        title = self._string(params.get("name"), "name", optional=True)
+        workspace = str(Path(params.get("workspace") or self._workspace).resolve())
+        if resume is not None and type(resume) not in (str, bool):
+            raise ValueError("resume must be a session ID or a boolean")
+        if params.get("no_session"):
+            history = await self._select(None)
+        elif isinstance(resume, str):
+            history = await self._resume(resume)
+        elif params.get("new_session"):
+            history = await self._select(await self._store.create(title))
+        elif resume or params.get("continue_session"):
+            sessions = await self._store.list()
+            history = await self._resume(sessions[0].session_id) if sessions else await self._select(
+                await self._store.create(title),
+            )
+        elif self._session is None and not self._ephemeral:
+            history = await self._select(await self._store.create(title))
+        else:
+            history = await self._history()
+        self._workspace = workspace
+        if (model, context_window, max_output_tokens) != (self._model, self._context_window, self._max_output_tokens):
+            self._model, self._context_window, self._max_output_tokens = model, context_window, max_output_tokens
+            self._harness = None
+        return {"status": "ok", "workspace": self._workspace, "model": self._model, **history}
+
     async def _prompt(self, request_id: int | str, content: MessageContent) -> None:
         try:
-            result = await self._get_harness().run(
-                content, messages=self._messages, system_prompt=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
+            harness = self._get_harness()
+            await self._ensure_session()
+            result = await harness.run(
+                content, session=self._session, messages=self._ephemeral_history,
+                system_prompt=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
             )
-            self._messages = result.messages
-            self._write({"id": request_id, "result": {
-                "run_id": result.state.run_id,
-                "status": result.state.status,
-                "stop_reason": result.state.stop_reason,
-                "error": result.state.error,
-                "final_text": result.final_text,
-            }})
+            if self._session is None:
+                self._ephemeral_history = result.messages
+            error_kind = result.state.error_code
+            error = _ERROR_MESSAGES.get(error_kind, "The run could not complete.") if result.state.error else None
+            self._reply(request_id, {
+                "run_id": result.state.run_id, "session_id": result.state.session_id, "branch_id": result.state.branch_id,
+                "status": result.state.status, "stop_reason": result.state.stop_reason,
+                "error": error, "error_kind": error_kind, "final_text": result.final_text,
+            })
+        except (TypeError, ValueError):
+            self._error(request_id, -32602, "InvalidParameters", "Check the provider, model and context settings.")
         except Exception as error:
-            self._write({"id": request_id, "error": {"code": -32000, "message": str(error)}})
+            self._operation_error(request_id, error)
+
+    def _operation_error(self, request_id: int | str, error: Exception) -> None:
+        kind = type(error).__name__
+        if isinstance(error, (SessionError, ContextError, HarnessError)):
+            self._error(request_id, -32000, kind, _ERROR_MESSAGES.get(kind, "The operation could not complete."))
+        else:
+            logger.debug("RPC operation failed", exc_info=error)
+            self._error(request_id, -32603, "InternalError", "The kernel could not complete the operation.")
 
     async def _shutdown(self) -> None:
         if self._harness:
             self._harness.abort("shutdown")
         if self._prompt_task is not None:
             await self._prompt_task
+        if self._session is not None:
+            await self._session.close()
+            self._session = None
+
+    async def _branch_changed(self) -> dict:
+        history = await self._history()
+        self._publish(
+            "branch_changed", {"branch": history["branch"]},
+            session_id=history["session_id"], branch_id=history["branch"]["branch_id"],
+        )
+        return history
+
+    async def _session_operation(self, method: str, params: dict) -> dict:
+        match method:
+            case "session_new":
+                title = self._string(params.get("title", params.get("name")), "title", optional=True)
+                return await self._select(await self._store.create(title))
+            case "session_list":
+                return {"sessions": [info.model_dump(mode="json") for info in await self._store.list()]}
+            case "session_resume":
+                return await self._resume(self._string(params.get("session_id"), "session_id"))
+            case "session_history":
+                return await self._history(self._string(params.get("branch_id"), "branch_id", optional=True))
+            case "session_tree":
+                return (await self._selected().get_tree()).model_dump(mode="json")
+            case "session_stats":
+                snapshot = await self._selected().get_history()
+                return {"messages": len(snapshot.messages), "entries": len(snapshot.entries),
+                        "compactions": sum(isinstance(entry, CompactionEntry) for entry in snapshot.entries)}
+            case "session_branch":
+                session = self._selected()
+                branch_id = self._string(params.get("branch_id"), "branch_id", optional=True)
+                target_id = self._string(params.get("target_id", params.get("node_id")), "target_id", optional=True)
+                if branch_id is not None:
+                    if target_id is not None:
+                        raise ValueError("Specify one branch or rewind target")
+                    await session.switch_branch(branch_id)
+                    return await self._branch_changed()
+                if target_id is not None:
+                    await session.rewind(target_id)
+                    return await self._branch_changed()
+                branches = await session.list_branches()
+                return {
+                    "branches": [branch.model_dump(mode="json") for branch in branches],
+                    "active_branch_id": (await session.get_history()).branch.branch_id,
+                }
+            case "session_fork":
+                target = self._string(params.get("from_entry_id"), "from_entry_id")
+                name = self._string(params.get("name"), "name", optional=True)
+                branch = await self._selected().fork(target, name)
+                return {"branch": branch.model_dump(mode="json")}
+            case "session_rewind":
+                target = self._string(params.get("to_entry_id"), "to_entry_id")
+                await self._selected().rewind(target)
+                return await self._branch_changed()
+            case "session_delete":
+                session_id = self._string(params.get("session_id"), "session_id")
+                if self._session is not None and self._session.session_id == session_id:
+                    await self._session.close()
+                    self._session = None
+                    try:
+                        await self._store.delete(session_id)
+                    except SessionError:
+                        try:
+                            self._session = await self._store.open(session_id)
+                        except SessionError:
+                            pass
+                        raise
+                    self._publish("session_changed", {"session": None, "branch": None})
+                else:
+                    await self._store.delete(session_id)
+                return {"deleted": True}
 
     async def handle(self, line: str) -> bool:
-        request_id = None
         try:
             request = json.loads(line)
-            if not isinstance(request, dict):
-                raise ValueError("Expected a JSON-RPC request object")
-            request_id = request.get("id")
-            method = request.get("method")
-            params = request.get("params", {})
-            if (request.get("jsonrpc") != "2.0" or not isinstance(method, str)
-                    or not isinstance(params, dict) or type(request_id) not in (int, str)):
-                raise ValueError("Invalid JSON-RPC request")
         except json.JSONDecodeError:
-            self._write({"id": None, "error": {"code": -32700, "message": "Invalid JSON"}})
+            self._error(None, -32700, "ParseError", "Invalid JSON")
             return True
-        except ValueError as error:
-            self._write({"id": None, "error": {"code": -32600, "message": str(error)}})
+        if not isinstance(request, dict):
+            self._error(None, -32600, "InvalidRequest", "Expected a request object")
+            return True
+        request_id = request.get("request_id", request.get("id"))
+        method = request.get("method")
+        params = request.get("params", {})
+        if (request.get("jsonrpc", "2.0") != "2.0" or not isinstance(method, str)
+                or not isinstance(params, dict) or type(request_id) not in (int, str)):
+            self._error(None, -32600, "InvalidRequest", "Invalid RPC request")
             return True
 
         busy = self._prompt_task is not None and not self._prompt_task.done()
         try:
+            if busy and (method in {
+                "initialize", "session_new", "session_resume", "session_delete", "session_fork",
+                "session_rewind", "model_switch",
+            } or method == "session_branch" and params.keys() & {"branch_id", "target_id", "node_id"}):
+                raise RunAlreadyActiveError("A run is already active")
             match method:
                 case "initialize":
-                    if busy:
-                        raise ValueError("A run is already active")
-                    self._workspace = str(Path(params.get("workspace") or self._workspace).resolve())
-                    model = params.get("model") or self._model
-                    if not isinstance(model, str):
-                        raise ValueError("Model must be a string")
-                    if model != self._model:
-                        self._model, self._harness = model, None
-                    result = {
-                        "status": "ok", "workspace": self._workspace, "model": self._model,
-                        "messages": [message.model_dump() for message in self._messages],
-                    }
+                    result = await self._initialize(params)
                 case "prompt":
                     content = self._content(params.get("message", params.get("text")))
                     if busy:
                         behavior = params.get("streamingBehavior")
                         if behavior not in ("steer", "followUp"):
-                            raise ValueError("A run is already active")
+                            raise RunAlreadyActiveError("A run is already active")
                         result = {"queued": self._enqueue(content, behavior == "steer")}
                     else:
                         self._prompt_task = asyncio.create_task(self._prompt(request_id, content))
-                        await asyncio.sleep(0)  # 让已接收的提示先启动 Harness，再处理下一条请求。
+                        await asyncio.sleep(0)
                         return True
                 case "steer" | "followup":
                     result = {"queued": self._enqueue(self._content(params.get("message")), method == "steer")}
@@ -146,28 +394,32 @@ class RpcKernel:
                     if self._harness:
                         self._harness.clear_queue()
                     result = {}
-                case "session_history":
-                    result = {"messages": [message.model_dump() for message in self._messages]}
+                case (
+                    "session_new" | "session_list" | "session_resume" | "session_history" | "session_tree"
+                    | "session_stats" | "session_branch" | "session_fork" | "session_rewind" | "session_delete"
+                ):
+                    result = await self._session_operation(method, params)
                 case "model_switch":
-                    if busy:
-                        raise ValueError("Cannot switch models during an active run")
-                    model = params.get("model")
-                    provider = params.get("provider", self._provider)
-                    if not isinstance(model, str) or not model or provider not in PROVIDER_REGISTRY:
-                        raise ValueError("Invalid provider or model")
+                    model = self._string(params.get("model"), "model")
+                    provider = self._string(params.get("provider", self._provider), "provider")
+                    if provider not in PROVIDER_REGISTRY:
+                        raise ValueError("Unknown provider")
                     self._model, self._provider, self._harness = model, provider, None
                     result = {"model": model, "provider": provider}
                 case "shutdown":
                     await self._shutdown()
                     result = {}
                 case _:
-                    self._write({"id": request_id, "error": {"code": -32601, "message": f"Unknown method: {method}"}})
+                    self._error(request_id, -32601, "MethodNotFound", "Unknown RPC method")
                     return True
-        except (ValueError, TypeError) as error:
-            self._write({"id": request_id, "error": {"code": -32602, "message": str(error)}})
+        except (ValueError, TypeError):
+            self._error(request_id, -32602, "InvalidParameters", "Check the RPC method parameters.")
+            return True
+        except Exception as error:
+            self._operation_error(request_id, error)
             return True
 
-        self._write({"id": request_id, "result": result})
+        self._reply(request_id, result)
         return method != "shutdown"
 
     def _enqueue(self, content: MessageContent, steering: bool) -> bool:

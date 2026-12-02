@@ -2,7 +2,22 @@ import {
   EventTranslator,
   type StandardSessionEvent,
 } from "./event-translator.js";
-import type { MessageContent } from "../protocol.js";
+import type { SessionMessage } from "../client.js";
+import type { BranchInfo, HistoryEntry, MessageContent, SessionInfo } from "../protocol.js";
+
+export interface SessionHistory extends RpcResponseData {
+  session_id?: string;
+  session?: SessionInfo;
+  branch?: BranchInfo;
+  messages: SessionMessage[];
+  entries: HistoryEntry[];
+}
+
+export interface SessionTree extends RpcResponseData {
+  info: SessionInfo;
+  branches: BranchInfo[];
+  entries: HistoryEntry[];
+}
 
 export interface PromptOptions {
   streamingBehavior?: "steer" | "followUp";
@@ -119,12 +134,12 @@ export class KernelBridge {
 
   public async listSessions(
     options: Record<string, unknown> = {},
-  ): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_list", options);
+  ): Promise<{ sessions: SessionInfo[] }> {
+    return this.call("session_list", options);
   }
 
-  public async resumeSession(sessionId: string): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_resume", {
+  public async resumeSession(sessionId: string): Promise<SessionHistory> {
+    return this.call("session_resume", {
       session_id: sessionId,
     });
   }
@@ -135,29 +150,42 @@ export class KernelBridge {
     });
   }
 
-  public async getSessionHistory(): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_history", {});
+  public async getSessionHistory(branchId?: string): Promise<SessionHistory> {
+    return this.call("session_history", branchId === undefined ? {} : { branch_id: branchId });
   }
 
   public async newSession(
     options?: Record<string, unknown>,
-  ): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_new", options || {});
+  ): Promise<SessionHistory> {
+    return this.call("session_new", options || {});
   }
 
-  public async getTree(): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_tree", {});
+  public async getTree(): Promise<SessionTree> {
+    return this.call("session_tree", {});
   }
 
   public async getSessionStats(): Promise<RpcResponseData> {
     return this.call<RpcResponseData>("session_stats", {});
   }
 
-  public async branchSession(nodeId: string): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_branch", {
-      target_id: nodeId,
-      node_id: nodeId,
-    });
+  public async listBranches(): Promise<{ active_branch_id: string; branches: BranchInfo[] }> {
+    return this.call("session_branch");
+  }
+
+  public async switchBranch(branchId: string): Promise<SessionHistory> {
+    return this.call("session_branch", { branch_id: branchId });
+  }
+
+  public async forkSession(entryId: string, name?: string): Promise<{ branch: BranchInfo }> {
+    return this.call("session_fork", { from_entry_id: entryId, name });
+  }
+
+  public async rewindSession(entryId: string): Promise<SessionHistory> {
+    return this.call("session_rewind", { to_entry_id: entryId });
+  }
+
+  public async branchSession(nodeId: string): Promise<SessionHistory> {
+    return this.rewindSession(nodeId);
   }
 
   public async setThinking(level: string): Promise<RpcResponseData> {

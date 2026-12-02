@@ -47,3 +47,26 @@ Follow-up starts a new run after the prior run reaches its durable terminal
 record. Failed, blocked and cancelled runs discard pending input. Use
 `contextlib.aclosing` when consuming only part of a Harness stream. Close
 cancels ongoing work and waits for its terminal write.
+
+## Terminal protocol
+
+The stdio kernel accepts JSON-RPC 2.0 requests with `id` or the runtime
+`request_id` field. Responses include both IDs and `success`. For a
+completed RPC prompt operation, the result includes the separate run status
+and an error kind when applicable. Event notifications carry an event ID,
+run and session IDs when available, a timestamp and a payload. The existing
+TUI event names remain available in the `type` field.
+
+Use `session_new`, `session_list`, `session_resume`, `session_history`,
+`session_tree`, `session_branch`, `session_fork`, `session_rewind`, and
+`session_delete` to manage history. Resume and delete take `session_id`.
+History and branch switching accept `branch_id`. Fork takes `from_entry_id`,
+and rewind takes `to_entry_id`. The TypeScript `KernelBridge` provides typed
+methods for these operations.
+
+Initialization opens a new persistent session by default. Use `resume` with
+a Session UUID, `continue_session` for the latest session, or `no_session`
+for an in-memory conversation. `MCODE_SESSION_DIR` overrides the storage
+directory. `MCODE_CONTEXT_WINDOW` and `MCODE_MAX_OUTPUT_TOKENS` configure the
+request budget. The default unknown window is 16,384 tokens, and the default
+output reserve is 4,096 tokens.

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -61,9 +64,12 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     } else if (seenRequests.length === 3) {
       sendDelta(response, "final answer", "stop");
       response.end("data: [DONE]\n\n");
-    } else {
+    } else if (seenRequests.length === 4) {
       response.on("close", cancelledConnectionClosed);
       sendDelta(response, "waiting");
+    } else {
+      sendDelta(response, "resumed answer", "stop");
+      response.end("data: [DONE]\n\n");
     }
   });
 
@@ -73,19 +79,22 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     server.closeAllConnections();
     server.close();
   });
+  const sessionDir = await mkdtemp(join(tmpdir(), "mcode-tui-"));
   const env = {
     MCODE_PROVIDER: "openai",
     MCODE_BASE_URL: `http://127.0.0.1:${server.address().port}`,
     MCODE_API_KEY: "local-test-key",
+    MCODE_SESSION_DIR: sessionDir,
     NO_PROXY: "127.0.0.1",
   };
   const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
-  t.after(() => {
+  t.after(async () => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    await rm(sessionDir, { recursive: true, force: true });
   });
 
   const pythonProject = fileURLToPath(new URL("../../python/", import.meta.url));
@@ -106,7 +115,9 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     await client.shutdown();
   });
 
-  assert.equal((await client.start()).model, "test-model");
+  const initial = await client.start();
+  assert.equal(initial.model, "test-model");
+  assert.match(initial.session_id, /^[\da-f-]{36}$/);
   assert.equal((await bridge.prompt("first")).status, "completed");
   assert.equal(seenRequests.length, 3);
   assert.ok(seenRequests.every(({ messages }) => messages.length === 1 && messages[0].content === "first"));
@@ -126,8 +137,38 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
   assert.equal((await second).status, "cancelled");
   await cancellationClosed;
   assert.equal(seenRequests.length, 4);
-  assert.deepEqual((await bridge.getSessionHistory()).messages.map((message) => message.content), [
+  const history = await bridge.getSessionHistory();
+  assert.deepEqual(history.messages.map((message) => message.content), [
     "first", "final answer", "second",
   ]);
+  assert.ok(events.some(({ event }) => event.event_type === "assistant_message_committed"
+    && event.session_id === initial.session_id && event.event_id && event.run_id));
   assert.deepEqual(clientErrors, []);
+
+  await client.shutdown();
+  const resumedClient = new PythonKernelClient({ model: "test-model", pythonProject, resume: initial.session_id });
+  const resumedBridge = new KernelBridge(resumedClient);
+  try {
+    assert.deepEqual((await resumedClient.start()).messages, history.messages);
+    const anchor = history.entries[1].entry_id;
+    const fork = (await resumedBridge.forkSession(anchor, "alternate")).branch;
+    assert.equal((await resumedBridge.listBranches()).active_branch_id, initial.branch.branch_id);
+    assert.equal((await resumedBridge.switchBranch(fork.branch_id)).messages.length, 2);
+    assert.equal((await resumedBridge.prompt("resuming")).final_text, "resumed answer");
+    assert.deepEqual(seenRequests.at(-1).messages.map(({ content }) => content), [
+      "first", "final answer", "resuming",
+    ]);
+    assert.equal((await resumedBridge.getSessionHistory(initial.branch.branch_id)).messages.length, 3);
+    assert.equal((await resumedBridge.rewindSession(anchor)).messages.length, 2);
+    const tree = await resumedBridge.getTree();
+    assert.equal(tree.branches.length, 3);
+    assert.equal(tree.entries.length, 5);
+    const another = await resumedBridge.newSession({ title: "New" });
+    assert.equal((await resumedBridge.listSessions()).sessions.length, 2);
+    assert.deepEqual(await resumedBridge.deleteSession(another.session_id), { deleted: true });
+    await assert.rejects(resumedBridge.resumeSession(another.session_id),
+      (error) => error.data?.kind === "SessionNotFoundError");
+  } finally {
+    await resumedClient.shutdown();
+  }
 });
