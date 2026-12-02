@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from my_agent_llm import LLM, Config, Message, MessageContent
 from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
+from mcode.coding.skills import SkillManager
 from mcode.context.errors import ContextError
 from mcode.core.cancellation import CancellationToken
 from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart
@@ -80,6 +81,7 @@ class RpcKernel:
             raise ValueError("Approval timeout must be finite and positive")
         self._output = output
         self._workspace = str(Path.cwd())
+        self._skills: SkillManager | None = None
         self._provider = os.environ.get("MCODE_PROVIDER", "openai")
         self._model = os.environ.get("MCODE_MODEL", "")
         self._harness: Harness | None = None
@@ -324,6 +326,7 @@ class RpcKernel:
         else:
             history = await self._history()
         self._workspace = workspace
+        self._skills = self._discover_skills()
         if tasks_enabled != self._tasks_enabled:
             self._tasks_enabled, self._harness = tasks_enabled, None
         if (model, context_window, max_output_tokens) != (self._model, self._context_window, self._max_output_tokens):
@@ -331,13 +334,29 @@ class RpcKernel:
             self._harness = None
         return {"status": "ok", "workspace": self._workspace, "model": self._model, **history}
 
+    def _discover_skills(self) -> SkillManager:
+        user_root = os.environ.get("MCODE_USER_SKILLS_DIR")
+        skills = SkillManager(
+            Path(user_root) if user_root else Path.home() / ".agents" / "skills",
+            Path(self._workspace) / ".agents" / "skills",
+        )
+        skills.discover()
+        for diagnostic in skills.diagnostics:
+            logger.warning("Skill discovery: %s", diagnostic)
+        return skills
+
     async def _prompt(self, request_id: int | str, content: MessageContent) -> None:
         try:
             await self._ensure_session()
             harness = self._get_harness()
+            if self._skills is None:
+                self._skills = self._discover_skills()
+            instructions = "\n\n".join(filter(None, (
+                os.environ.get("MCODE_SYSTEM_PROMPT", ""), self._skills.format_prompt(),
+            )))
             result = await harness.run(
                 content, session=self._session, messages=self._ephemeral_history,
-                system_prompt=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
+                system_prompt=instructions,
             )
             if self._session is None:
                 self._ephemeral_history = result.messages

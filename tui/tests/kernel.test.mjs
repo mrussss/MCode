@@ -102,6 +102,7 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     MCODE_BASE_URL: `http://127.0.0.1:${server.address().port}`,
     MCODE_API_KEY: "local-test-key",
     MCODE_SESSION_DIR: sessionDir,
+    MCODE_USER_SKILLS_DIR: join(sessionDir, "skills"),
     NO_PROXY: "127.0.0.1",
   };
   const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
