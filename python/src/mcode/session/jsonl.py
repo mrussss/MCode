@@ -14,15 +14,21 @@ from .models import TailRecovered, new_id
 type DamagedTail = tuple[int, bytes, str]
 
 
-def private_directory(path: Path, *, tighten: bool = False) -> None:
-    try:
-        path.mkdir(mode=0o700, parents=True)
-        tighten = True
-    except FileExistsError:
-        if not path.is_dir():
-            raise
+def private_directory(path: Path, *, tighten: bool = False, create: bool = True) -> None:
+    if create:
+        try:
+            path.mkdir(mode=0o700, parents=True)
+            tighten = True
+        except FileExistsError:
+            if not path.is_dir():
+                raise
     if tighten and os.name == "posix":
-        info = path.lstat()
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            if not create:
+                return
+            raise
         if not stat.S_ISDIR(info.st_mode):
             raise OSError("Expected a managed session directory")
         if stat.S_IMODE(info.st_mode) != 0o700:
@@ -30,18 +36,31 @@ def private_directory(path: Path, *, tighten: bool = False) -> None:
 
 
 def _private_open(path: str, flags: int) -> int:
-    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o600)
     try:
         if os.name == "posix":
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise OSError("Expected a regular session file without hard links")
-            if flags & os.O_CREAT and stat.S_IMODE(info.st_mode) != 0o600:
-                os.fchmod(fd, 0o600)
+            if flags & os.O_CREAT:
+                _tighten_file(fd, info)
         return fd
     except BaseException:
         os.close(fd)
         raise
+
+
+def _tighten_file(fd: int, info: os.stat_result) -> None:
+    if stat.S_IMODE(info.st_mode) != 0o600:
+        os.fchmod(fd, 0o600)
+
+
+def secure_existing_file(path: Path) -> None:
+    fd = _private_open(os.fspath(path), os.O_RDONLY)
+    try:
+        _tighten_file(fd, os.fstat(fd))
+    finally:
+        os.close(fd)
 
 
 def sync_directory(path: Path) -> None:
@@ -60,6 +79,7 @@ class JsonlSessionStorage:
         self._lease = None
         self._closed = False
         self._poisoned = False
+        self._managed_root = managed_root
         if writer:
             lock_dir = path.parent / "locks"
             try:
@@ -125,8 +145,8 @@ class JsonlSessionStorage:
     def _read(self) -> tuple[list[dict], DamagedTail | None]:
         with open(self.path, "rb", opener=_private_open) as file:
             info = os.fstat(file.fileno())
-            if self._lease is not None and os.name == "posix" and stat.S_IMODE(info.st_mode) != 0o600:
-                os.fchmod(file.fileno(), 0o600)
+            if os.name == "posix" and (self._managed_root or self._lease is not None):
+                _tighten_file(file.fileno(), info)
             # 只读客户端以打开时可见的文件内容为快照。
             data = file.read(info.st_size)
         records = []

@@ -176,3 +176,114 @@ def test_private_session_paths_do_not_change_custom_root(tmp_path, monkeypatch):
             os.umask(previous)
 
     asyncio.run(exercise())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission modes")
+def test_managed_read_only_migrates_existing_permissions_without_recovery(tmp_path, monkeypatch):
+    import stat
+    from pathlib import Path
+
+    from mcode.session.models import new_id
+
+    def mode(path):
+        return stat.S_IMODE(path.stat().st_mode)
+
+    async def exercise():
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        store = SessionStore()
+        assert await store.list() == []
+        assert not store.root.exists()
+        async with await store.create("active") as writer:
+            await writer.start_run("held-run")
+            log = store.root / f"{writer.session_id}.jsonl"
+            backup = store.root / f"{writer.session_id}.{new_id()}.corrupt"
+            backup.write_bytes(b"old tail")
+            unrelated = store.root / f"{writer.session_id}.custom.corrupt"
+            unrelated.write_bytes(b"outside the naming convention")
+            locks = store.root / "locks"
+            for path in (store.root, locks):
+                path.chmod(0o755)
+            for path in (log, backup, unrelated):
+                path.chmod(0o644)
+            original = log.read_bytes()
+            assert [item.title for item in await store.list()] == ["active"]
+            assert mode(store.root) == mode(locks) == 0o700
+            assert mode(log) == mode(backup) == 0o600
+            assert mode(unrelated) == 0o644
+
+            second_backup = store.root / f"{writer.session_id}.{new_id()}.corrupt"
+            second_backup.write_bytes(b"another old tail")
+            second_backup.chmod(0o644)
+            log.chmod(0o644)
+            async with await store.open(writer.session_id, read_only=True) as snapshot:
+                assert not (await snapshot.get_history()).interrupted_runs
+            assert mode(log) == mode(second_backup) == 0o600
+            assert log.read_bytes() == original
+            assert backup.read_bytes() == b"old tail"
+            assert second_backup.read_bytes() == b"another old tail"
+
+            def reject_chmod(*args, **kwargs):
+                pytest.fail("Incorrectly applied chmod to an already private path")
+
+            with monkeypatch.context() as patch:
+                patch.setattr("mcode.session.jsonl.os.fchmod", reject_chmod)
+                patch.setattr(Path, "chmod", reject_chmod)
+                assert len(await store.list()) == 1
+            await writer.finish_run("held-run", "completed", "completed")
+
+        custom = SessionStore(store.root)
+        log.chmod(0o644)
+        backup.chmod(0o644)
+        assert len(await custom.list()) == 1
+        assert mode(log) == mode(backup) == 0o644
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission modes")
+def test_read_only_migration_rejects_linked_backup(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from mcode.session.errors import SessionPersistenceError
+    from mcode.session.models import new_id
+
+    async def exercise():
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        store = SessionStore()
+        async with await store.create() as session:
+            session_id = session.session_id
+        target = tmp_path / "unrelated"
+        target.write_bytes(b"outside")
+        target.chmod(0o644)
+        alias = store.root / f"{session_id}.{new_id()}.corrupt"
+        alias.hardlink_to(target)
+        with pytest.raises(SessionPersistenceError, match="permissions"):
+            await store.open(session_id, read_only=True)
+        assert target.stat().st_mode & 0o777 == 0o644
+        assert target.read_bytes() == b"outside"
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission modes")
+def test_read_only_open_secures_log_without_creating_locks(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from mcode.session.models import SessionCreated, new_id
+
+    async def exercise():
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        store = SessionStore()
+        store.root.mkdir(parents=True)
+        header = SessionCreated(session_id=new_id(), branch_id=new_id(), title="Legacy")
+        log = store.root / f"{header.session_id}.jsonl"
+        original = header.model_dump_json().encode() + b"\n{torn"
+        log.write_bytes(original)
+        log.chmod(0o644)
+        async with await store.open(header.session_id, read_only=True) as session:
+            assert (await session.get_info()).title == "Legacy"
+        assert log.stat().st_mode & 0o777 == 0o600
+        assert log.read_bytes() == original
+        assert list(store.root.iterdir()) == [log]
+
+    asyncio.run(exercise())

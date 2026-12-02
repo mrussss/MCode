@@ -1,5 +1,6 @@
 """使用规范格式的 UUID 查找并打开会话日志。"""
 
+import os
 from pathlib import Path
 from uuid import UUID
 
@@ -8,7 +9,7 @@ from pydantic import ValidationError
 from .errors import (
     SessionCorruptionError, SessionNotFoundError, SessionPersistenceError, SessionSchemaVersionError,
 )
-from .jsonl import JsonlSessionStorage, sync_directory
+from .jsonl import JsonlSessionStorage, private_directory, secure_existing_file, sync_directory
 from .manager import Session
 from .models import RECORD, SessionCreated, SessionInfo, SessionRecord, new_id
 from .recovery import interrupted_run
@@ -55,6 +56,19 @@ class SessionStore:
     def task_path(self, session_id: str) -> Path:
         return self._path(session_id).with_suffix(".tasks.json")
 
+    def _secure_read_paths(self, session_id: str | None = None) -> None:
+        if not self._managed_root or os.name != "posix":
+            return
+        try:
+            private_directory(self.root, tighten=True, create=False)
+            private_directory(self.root / "locks", tighten=True, create=False)
+            for path in self.root.glob(f"{session_id or '*'}.*.corrupt"):
+                owner, dot, backup_id = path.stem.partition(".")
+                if dot and _canonical_uuid(owner) and _canonical_uuid(backup_id):
+                    secure_existing_file(path)
+        except OSError as error:
+            raise SessionPersistenceError("Could not restrict permissions on managed session files") from error
+
     async def create(self, title: str | None = None) -> Session:
         session_id = new_id()
         storage = JsonlSessionStorage(self._path(session_id), writer=True, managed_root=self._managed_root)
@@ -68,11 +82,18 @@ class SessionStore:
 
     async def open(self, session_id: str, *, read_only: bool = False) -> Session:
         path = self._path(session_id)
-        if not path.is_file():
+        if read_only:
+            self._secure_read_paths(session_id)
+        return await self._open(path, read_only)
+
+    async def _open(self, path: Path, read_only: bool) -> Session:
+        # 默认托管的只读路径直接用安全描述符检查类型，避免将异常文件静默视为不存在。
+        if not (read_only and self._managed_root and os.name == "posix") and not path.is_file():
             raise SessionNotFoundError("Session does not exist")
         storage = JsonlSessionStorage(path, writer=not read_only, managed_root=self._managed_root)
         try:
             raw, tail = await storage.read_with_tail()
+            session_id = path.stem
             tree = SessionTree(session_id, decode_records(raw))
             if not read_only:
                 if tail is not None:
@@ -89,10 +110,13 @@ class SessionStore:
             raise
 
     async def list(self) -> list[SessionInfo]:
+        self._secure_read_paths()
         sessions = []
         for path in self.root.glob("*.jsonl"):
+            if not _canonical_uuid(path.stem):
+                continue
             try:
-                session = await self.open(path.stem, read_only=True)
+                session = await self._open(path, read_only=True)
             except SessionNotFoundError:
                 continue
             async with session:
