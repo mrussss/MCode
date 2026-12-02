@@ -2,6 +2,7 @@
 
 from collections import deque
 from copy import deepcopy
+from threading import Event
 from typing import Literal
 
 from my_agent_llm.models import MessageContent
@@ -19,23 +20,28 @@ class MessageQueue:
         self.followup_mode = followup_mode
         self._steering: deque[MessageContent] = deque()
         self._followups: deque[MessageContent] = deque()
-        self._closed = False
+        self._closed = Event()
+
+    @property
+    def is_closed(self) -> bool:
+        """返回入口是否已关闭，允许跨线程读取此信号。"""
+        return self._closed.is_set()
 
     def add_steering(self, content: MessageContent) -> bool:
-        if self._closed:
+        if self.is_closed:
             return False
         self._steering.append(deepcopy(content))
         return True
 
     def add_followup(self, content: MessageContent) -> bool:
-        if self._closed:
+        if self.is_closed:
             return False
         self._followups.append(deepcopy(content))
         return True
 
     def close(self) -> None:
         """关闭本次运行的入队入口。"""
-        self._closed = True
+        self._closed.set()
 
     @staticmethod
     def _consume(queue: deque[MessageContent], mode: QueueMode) -> list[MessageContent]:

@@ -86,20 +86,31 @@ class Harness:
         return self._state
 
     def abort(self, reason: str = "user") -> bool:
-        """发出取消请求，支持从其他线程或事件循环调用。"""
+        """请求取消仍在执行的 Core，返回请求是否已接受或提交。
+
+        跨线程提交后，Core 仍可能先于取消回调结束。
+        """
         active = self._active
         if active is None:
             return False
-        loop, token, _ = active
+        loop, token, queue = active
+        if queue.is_closed:
+            return False
+
+        def cancel_if_active() -> None:
+            # 跨线程提交后，回调执行前 Core 可能已封口。
+            if not queue.is_closed:
+                token.cancel(reason)
+
         try:
             owner = asyncio.get_running_loop() is loop
         except RuntimeError:
             owner = False
         if owner:
-            token.cancel(reason)
+            cancel_if_active()
         else:
             try:
-                loop.call_soon_threadsafe(token.cancel, reason)
+                loop.call_soon_threadsafe(cancel_if_active)
             except RuntimeError:
                 return False
         return True

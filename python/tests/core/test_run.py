@@ -4,6 +4,7 @@ import signal
 import sys
 from dataclasses import FrozenInstanceError
 from textwrap import dedent
+from threading import get_ident
 
 import pytest
 from pydantic import BaseModel
@@ -642,6 +643,88 @@ async def test_core_closes_queue_before_observer_finishes_and_next_run_has_fresh
     assert [message.content for message in result.messages] == [
         "second", "second", "fresh follow-up", "follow-up answer",
     ]
+
+
+async def test_abort_rejects_completed_core_while_terminal_observer_waits():
+    agent_ended = asyncio.Event()
+    release_observer = asyncio.Event()
+
+    async def observe(event):
+        if isinstance(event, AgentEnd):
+            agent_ended.set()
+            await release_observer.wait()
+
+    harness = setup(Provider([done("finished")]))
+    async with asyncio.timeout(2):
+        running = asyncio.create_task(harness.run("go", on_event=observe))
+        try:
+            await agent_ended.wait()
+            assert harness.state.status == RunStatus.RUNNING
+            assert not harness.abort()
+            assert not await asyncio.to_thread(harness.abort)
+        finally:
+            release_observer.set()
+            result = await running
+    assert result.state.status == RunStatus.COMPLETED
+
+
+async def test_cross_thread_abort_rechecks_queue_before_cancelling(monkeypatch):
+    model_started = asyncio.Event()
+    release_model = asyncio.Event()
+    agent_ended = asyncio.Event()
+    release_observer = asyncio.Event()
+    token = None
+
+    class WaitingProvider:
+        async def astream_events(self, messages, *, tools=None, signal=None):
+            nonlocal token
+            token = signal
+            model_started.set()
+            await release_model.wait()
+            yield done("finished")
+
+    async def observe(event):
+        if isinstance(event, AgentEnd):
+            agent_ended.set()
+            await release_observer.wait()
+
+    loop = asyncio.get_running_loop()
+    submit = loop.call_soon_threadsafe
+    abort_thread = None
+    deferred = []
+
+    def hold_abort_callback(callback, *args, context=None):
+        if get_ident() == abort_thread:
+            deferred.append((callback, args))
+            return None
+        return submit(callback, *args, context=context)
+
+    def abort_from_worker():
+        nonlocal abort_thread
+        abort_thread = get_ident()
+        try:
+            return harness.abort()
+        finally:
+            abort_thread = None
+
+    monkeypatch.setattr(loop, "call_soon_threadsafe", hold_abort_callback)
+    harness = setup(WaitingProvider())
+    async with asyncio.timeout(2):
+        running = asyncio.create_task(harness.run("go", on_event=observe))
+        try:
+            await model_started.wait()
+            assert await asyncio.to_thread(abort_from_worker)
+            assert len(deferred) == 1
+            release_model.set()
+            await agent_ended.wait()
+            callback, args = deferred.pop()
+            callback(*args)
+            assert not token.is_cancelled()
+        finally:
+            release_model.set()
+            release_observer.set()
+            result = await running
+    assert result.state.status == RunStatus.COMPLETED
 
 
 async def test_steering_arriving_during_the_last_rejected_followup_is_processed():
