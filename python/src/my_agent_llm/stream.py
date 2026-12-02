@@ -26,7 +26,7 @@ __all__ = ["StreamAccumulator"]
 
 @asynccontextmanager
 async def closing_stream[T](stream: AsyncIterator[T]) -> AsyncIterator[AsyncIterator[T]]:
-    """Close async generators promptly while allowing plain async iterators."""
+    """及时关闭异步生成器，同时兼容普通异步迭代器。"""
     try:
         yield stream
     finally:
@@ -78,7 +78,7 @@ class StreamAccumulator:
             previous = str(self.metadata.get("reasoning_content", ""))
             response = getattr(chunk, "response", None)
             if isinstance(response, Response) and response.reasoning_content == reasoning_delta:
-                # Some providers repeat the full reasoning on their terminal chunk.
+                # 部分供应商会在终止块重复发送完整的推理内容。
                 self.metadata["reasoning_content"] = reasoning_delta
                 if reasoning_delta.startswith(previous):
                     reasoning_delta = reasoning_delta[len(previous):]

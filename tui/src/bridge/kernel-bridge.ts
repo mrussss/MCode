@@ -29,10 +29,8 @@ export interface TranslatorLike {
 }
 
 /**
- * KernelBridge acts as a lightweight Session Adapter between the presentation
- * layer and the PythonKernelClient.
+ * 在界面层和 PythonKernelClient 之间适配会话请求与事件。
  */
-// Export bridge
 export class KernelBridge {
   public readonly client: ClientLike;
   public readonly translator: TranslatorLike;

@@ -1,4 +1,4 @@
-"""Tool contracts and registration, adapted from My-Pi-Agent."""
+"""参考 My-Pi-Agent 实现的工具契约与注册表。"""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -35,7 +35,7 @@ type ToolHandler[Args: BaseModel] = Callable[
 
 @dataclass(frozen=True, slots=True)
 class ToolSpec[Args: BaseModel]:
-    """Sync handlers must be short and side-effect-free. Async handlers own resource cleanup."""
+    """同步处理器应短时且无副作用，异步处理器负责释放自身资源。"""
 
     name: str
     description: str

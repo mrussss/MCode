@@ -107,7 +107,7 @@ class AntigravityProvider(OpenAIProvider):
         if not api_key:
             try:
                 if config.max_retries == 0:
-                    # Defer any network refresh to the cancellable async request.
+                    # 将网络刷新推迟到可取消的异步请求中。
                     creds = self.auth_resolver.resolve_credentials()
                 else:
                     creds = self.auth_resolver.get_valid_credentials()
@@ -416,7 +416,7 @@ class AntigravityProvider(OpenAIProvider):
         }
 
         # 4. 遍历多候选端点容灾发起 SSE 流式调用 (对标 pi-antigravity)
-        # With agent-managed retries, use the configured endpoint exactly once.
+        # 由 Agent 管理重试时，每次尝试只请求配置的端点一次。
         if self.config.max_retries == 0 or self.base_url != DEFAULT_ANTIGRAVITY_ENDPOINT:
             endpoints = [self.base_url]
         else:
@@ -444,7 +444,7 @@ class AntigravityProvider(OpenAIProvider):
                             response.raise_for_status()
                         except httpx.HTTPStatusError as error:
                             failure = ProviderError.from_exception(error)
-                            # Bounded diagnostic text distinguishes quota exhaustion from throttling.
+                            # 读取有限长度的诊断信息，用于区分配额耗尽与临时限流。
                             detail = ""
                             try:
                                 async with asyncio.timeout(1), closing_stream(response.aiter_bytes(4096)) as body:

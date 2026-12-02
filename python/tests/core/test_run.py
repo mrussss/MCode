@@ -368,7 +368,7 @@ async def test_provider_close_on_abort_and_retry_wait_cancellation():
 
     async def transient():
         raise ProviderError("unavailable", status_code=503)
-        yield  # async generator
+        yield  # 保留异步生成器接口。
 
     retrying = asyncio.Event()
     provider = Provider(transient)
@@ -454,7 +454,7 @@ async def test_hooks_preserve_history_and_limit_multimodal_results():
     provider = Provider([done("answer", call("a"))])
     harness = setup(
         provider, lambda args, context: ToolResult("original"), hooks=registry,
-        max_tool_output_bytes=28,
+        max_tool_text_output_bytes=28,
     )
     result = await harness.run("input", system_prompt="old system", on_event=broken_observer)
     assert result.state.status == RunStatus.COMPLETED and result.state.stop_reason == "tool_terminated"
@@ -476,7 +476,7 @@ async def test_start_wide_block_and_fatal_failure_are_terminal():
 
     async def invalid():
         raise ProviderError("authentication required", status_code=401)
-        yield  # async generator
+        yield  # 保留异步生成器接口。
 
     provider = Provider(invalid)
     result = await setup(provider).run("go")
@@ -574,7 +574,7 @@ async def test_duplicate_ids_discard_whole_model_attempt():
 async def test_exhausted_retries_produce_one_closed_lifecycle():
     async def unavailable():
         raise ProviderError("unavailable", status_code=503)
-        yield  # async generator
+        yield  # 保留异步生成器接口。
 
     provider = Provider(*([unavailable] * 4))
     events = []
@@ -586,3 +586,123 @@ async def test_exhausted_retries_produce_one_closed_lifecycle():
     assert len([event for event in events if isinstance(event, AutoRetryStart)]) == 1
     retry_ends = [event for event in events if isinstance(event, AutoRetryEnd)]
     assert len(retry_ends) == 1 and retry_ends[0] == AutoRetryEnd(False, 3, "unavailable")
+
+
+@pytest.mark.parametrize("blocked_iteration", [1, 2])
+async def test_model_hook_blocks_an_already_started_run(blocked_iteration):
+    hooks = HookRegistry()
+    hooks.register(BeforeModelCallHook, lambda payload: (
+        HookResult(block=True, reason="model blocked") if payload.iteration == blocked_iteration else None
+    ))
+    provider = Provider([done("", call("a"))])
+    events = []
+    harness = setup(provider, lambda args, context: ToolResult("ok"), hooks=hooks, events=events)
+
+    result = await harness.run("go")
+
+    assert result.state.status == RunStatus.BLOCKED
+    assert result.state.stop_reason == "blocked"
+    assert result.state.error == "model blocked"
+    assert result.state.created_at <= result.state.started_at <= result.state.finished_at
+    assert len(provider.requests) == blocked_iteration - 1
+    assert isinstance(events[0], AgentStart)
+    assert isinstance(events[-1], AgentEnd) and not events[-1].blocked_at_start
+    if blocked_iteration == 2:
+        assert result.messages[-1].metadata["tool_call_id"] == "a"
+
+
+async def test_core_closes_queue_before_observer_finishes_and_next_run_has_fresh_queue():
+    last_message_observed = asyncio.Event()
+    release_observer = asyncio.Event()
+
+    async def observe(event):
+        if isinstance(event, MessageEnd):
+            # AgentEnd 此时尚未交付给 Harness。
+            last_message_observed.set()
+            await release_observer.wait()
+
+    provider = Provider([done("first")], [done("second")], [done("follow-up answer")])
+    harness = setup(provider)
+    async with asyncio.timeout(2):
+        running = asyncio.create_task(harness.run("first", on_event=observe))
+        try:
+            await last_message_observed.wait()
+            assert harness.state.status == RunStatus.RUNNING
+            assert not harness.steer("too late")
+            assert not harness.followup("too late")
+        finally:
+            release_observer.set()
+            assert (await running).state.status == RunStatus.COMPLETED
+
+        def feed_followup(event):
+            if isinstance(event, AgentStart):
+                assert harness.followup("fresh follow-up")
+
+        result = await harness.run("second", on_event=feed_followup)
+    assert [message.content for message in result.messages] == [
+        "second", "second", "fresh follow-up", "follow-up answer",
+    ]
+
+
+async def test_steering_arriving_during_the_last_rejected_followup_is_processed():
+    first_request = asyncio.Event()
+    release_model = asyncio.Event()
+    checking_followup = asyncio.Event()
+    reject_followup = asyncio.Event()
+    hooks = HookRegistry()
+
+    async def first():
+        first_request.set()
+        await release_model.wait()
+        yield done("first answer")
+
+    async def input_hook(payload):
+        if payload.input_content == "blocked follow-up":
+            checking_followup.set()
+            await reject_followup.wait()
+            return HookResult(block=True)
+        return None
+
+    hooks.register(UserInputHook, input_hook)
+    provider = Provider(first, [done("steering answer")])
+    harness = setup(provider, hooks=hooks)
+    async with asyncio.timeout(2):
+        running = asyncio.create_task(harness.run("initial"))
+        try:
+            await first_request.wait()
+            assert harness.followup("blocked follow-up")
+            release_model.set()
+            await checking_followup.wait()
+            assert harness.steer("late steering")
+        finally:
+            release_model.set()
+            reject_followup.set()
+            result = await running
+    assert [message.content for message in result.messages] == [
+        "initial", "first answer", "late steering", "steering answer",
+    ]
+
+
+@pytest.mark.parametrize("stop_reason", ["blocked", "error", "cancelled"])
+async def test_forced_end_seals_message_queue_before_terminal_event(stop_reason):
+    hooks = HookRegistry()
+    if stop_reason == "blocked":
+        hooks.register(AgentStartHook, lambda payload: HookResult(block=True))
+
+    async def finish():
+        if stop_reason == "cancelled":
+            harness.abort()
+            await asyncio.sleep(0)
+        raise ProviderError("terminal error", permanent=True)
+        yield  # 保留异步生成器接口。
+
+    rejected = []
+
+    def observe(event):
+        if isinstance(event, AgentEnd):
+            rejected.extend((harness.steer("late"), harness.followup("late")))
+
+    harness = setup(Provider(finish), hooks=hooks)
+    result = await harness.run("go", on_event=observe)
+    assert result.state.stop_reason == stop_reason
+    assert rejected == [False, False]

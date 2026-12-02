@@ -95,7 +95,7 @@ class StreamErrorEvent(StreamEvent):
 
 
 class ProviderError(Exception):
-    """Vendor-neutral failure details consumed by the agent retry policy."""
+    """供 Agent 重试策略使用的供应商无关错误信息。"""
 
     def __init__(
         self,

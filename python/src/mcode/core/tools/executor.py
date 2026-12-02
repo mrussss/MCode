@@ -1,4 +1,4 @@
-"""Execution of validated and authorized tools."""
+"""执行已经通过校验和授权的工具。"""
 
 import asyncio
 import inspect

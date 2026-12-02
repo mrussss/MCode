@@ -1,4 +1,4 @@
-"""My-Pi-Agent retry policy with bounded server-directed backoff."""
+"""参考 My-Pi-Agent 的重试策略，为服务端要求的退避设置等待预算。"""
 
 import asyncio
 import math

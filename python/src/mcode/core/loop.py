@@ -1,4 +1,4 @@
-"""Provider-neutral ReAct loop adapted from My-Pi-Agent."""
+"""参考 My-Pi-Agent 实现的通用 ReAct 循环。"""
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
@@ -140,18 +140,18 @@ async def run_agent_loop(
     user_input: MessageContent,
     system_prompt: str = "",
 ) -> AsyncGenerator[Event]:
-    """Yield the sole event stream and append committed messages to the run history."""
-    # Keep committed events in order. Only optional progress can drop under pressure.
-    event_buffer_size = 128
+    """输出单一事件流，并将已提交的消息写入本次运行历史。"""
+    # 积压达到阈值后，模型增量等待，工具进度可丢弃，关键事件继续按序交付。
+    backpressure_threshold = 128
     pending: asyncio.Queue[Event | None] = asyncio.Queue()
     space = asyncio.Event()
     space.set()
 
     def emit(event: Event) -> None:
-        if isinstance(event, ToolCallUpdate) and event.phase == "progress" and pending.qsize() >= event_buffer_size:
+        if isinstance(event, ToolCallUpdate) and event.phase == "progress" and pending.qsize() >= backpressure_threshold:
             return
         pending.put_nowait(event)
-        if pending.qsize() >= event_buffer_size:
+        if pending.qsize() >= backpressure_threshold:
             space.clear()
 
     async def publish_delta(event: MessageUpdate) -> None:
@@ -202,9 +202,9 @@ async def run_agent_loop(
             current = [initial]
             used_ids: set[str] = set()
             schemas = dispatcher.registry.get_schemas()
-            while current:  # A follow-up starts a new task.
+            while current:  # 外层循环在收到 Follow-up 后执行下一项任务。
                 need_model = True
-                while need_model or current:  # Tool results and steering keep the current task active.
+                while need_model or current:  # 工具结果和 Steering 推动当前任务继续执行。
                     if token.is_cancelled():
                         raise RunCancelled(token.reason)
                     messages.extend(current)
@@ -215,7 +215,7 @@ async def run_agent_loop(
                         view = [message for message in view if message.role != "system"]
                     if effective_system:
                         view.insert(0, Message(role="system", content=effective_system))
-                    # Hooks edit the request view without gaining access to the committed history.
+                    # Hook 只能编辑本轮的模型请求视图，已提交的历史受副本保护。
                     hook = None
                     if hooks.has_handlers(BeforeModelCallHook):
                         hook = await token.run(lambda: hooks.emit(BeforeModelCallHook(
@@ -246,13 +246,14 @@ async def run_agent_loop(
                         break
                     current = await accept_all(queue.get_steering_messages())
                     need_model = bool(calls)
-                if token.is_cancelled():
-                    raise RunCancelled(token.reason)
-                current = []
-                while queued := queue.get_followup_messages():
-                    current = await accept_all(queued)
-                    if current:
+                while not current:
+                    if token.is_cancelled():
+                        raise RunCancelled(token.reason)
+                    queued = queue.get_steering_messages() or queue.get_followup_messages()
+                    if not queued:
+                        # 两类消息均为空，直接进入 finally 封口，中间不让出事件循环。
                         break
+                    current = await accept_all(queued)
         except RunCancelled:
             stop_reason = "cancelled"
         except Exception as error:
@@ -260,6 +261,7 @@ async def run_agent_loop(
         finally:
             if token.is_cancelled():
                 stop_reason, fatal, blocked_at_start = "cancelled", None, False
+            queue.close()
             queue.clear()
             emit(AgentEnd(stop_reason, iteration, final_text, fatal, blocked_at_start))
             pending.put_nowait(None)
@@ -268,7 +270,7 @@ async def run_agent_loop(
     producer = asyncio.create_task(run())
     try:
         while (event := await pending.get()) is not None:
-            if pending.qsize() < event_buffer_size:
+            if pending.qsize() < backpressure_threshold:
                 space.set()
             yield event
     finally:

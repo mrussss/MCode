@@ -153,8 +153,7 @@ export class EventTranslator {
   private currentAssistantMessage: AssistantMessageState | null = null;
 
   /**
-   * Translates incoming Python RPC notifications or raw event objects
-   * into standardized Pi AgentSessionEvents while tracking in-flight message state.
+   * 将 Python RPC 通知或原始事件转为标准会话事件，并跟踪流式消息。
    */
   public translate(raw: unknown): StandardSessionEvent | null {
     if (!raw || typeof raw !== "object") {
@@ -491,7 +490,7 @@ export class EventTranslator {
   }
 
   /**
-   * Returns a copy of the current in-flight assistant message state, or null if idle.
+   * 返回当前流式助手消息的副本，空闲时返回 null。
    */
   public getCurrentAssistantMessage(): AssistantMessageState | null {
     return this.currentAssistantMessage
@@ -500,7 +499,7 @@ export class EventTranslator {
   }
 
   /**
-   * Resets internal tracking state.
+   * 重置消息跟踪状态。
    */
   public reset(): void {
     this.currentAttemptId = undefined;

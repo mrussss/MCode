@@ -216,7 +216,7 @@ class AntigravityAuthResolver:
         return creds
 
     async def aget_valid_credentials(self) -> AntigravityCredentials:
-        """Refresh OAuth over a cancellable connection for async model calls."""
+        """异步调用模型时，通过可取消的连接刷新 OAuth 凭据。"""
         creds = self._current_credentials()
         if self._should_refresh(creds):
             with contextlib.suppress(Exception):

@@ -1,4 +1,4 @@
-"""Line-delimited JSON-RPC adapter for the terminal client."""
+"""为终端客户端提供按行分隔的 JSON-RPC 适配。"""
 
 import asyncio
 import json
@@ -22,7 +22,7 @@ _EVENT_NAME = re.compile(r"(?<!^)(?=[A-Z])")
 
 
 class DenyTools:
-    """The terminal adapter has no configured runtime or permission policy."""
+    """终端适配器尚未配置 Runtime 或权限策略。"""
 
     async def authorize(self, tool, args, context, *, on_waiting):
         return PermissionDecision("deny", "No tool permission policy configured")
@@ -136,7 +136,7 @@ class RpcKernel:
                         result = {"queued": self._enqueue(content, behavior == "steer")}
                     else:
                         self._prompt_task = asyncio.create_task(self._prompt(request_id, content))
-                        await asyncio.sleep(0)  # Publish the active harness before the next request.
+                        await asyncio.sleep(0)  # 让已接收的提示先启动 Harness，再处理下一条请求。
                         return True
                 case "steer" | "followup":
                     result = {"queued": self._enqueue(self._content(params.get("message")), method == "steer")}
@@ -196,7 +196,7 @@ class RpcKernel:
                 except RuntimeError:
                     pass
 
-        # Windows asyncio does not support registering a stdin pipe.
+        # Windows 上的 asyncio 无法注册标准输入管道。
         Thread(target=read, daemon=True, name="mcode-rpc-stdin").start()
         try:
             while (line := await lines.get()) is not None:

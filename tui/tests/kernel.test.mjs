@@ -57,7 +57,7 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     response.writeHead(200, { "content-type": "text/event-stream" });
     if (seenRequests.length === 1) {
       sendDelta(response, "discard this");
-      response.end(); // EOF without a provider finish reason.
+      response.end(); // 收到 EOF 时供应商尚未发送结束原因。
     } else if (seenRequests.length === 3) {
       sendDelta(response, "final answer", "stop");
       response.end("data: [DONE]\n\n");

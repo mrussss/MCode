@@ -1,4 +1,4 @@
-"""FIFO steering and follow-up queues, adapted from My-Pi-Agent."""
+"""参考 My-Pi-Agent 实现的 Steering 与 Follow-up 先进先出队列。"""
 
 from collections import deque
 from copy import deepcopy
@@ -19,12 +19,23 @@ class MessageQueue:
         self.followup_mode = followup_mode
         self._steering: deque[MessageContent] = deque()
         self._followups: deque[MessageContent] = deque()
+        self._closed = False
 
-    def add_steering(self, content: MessageContent) -> None:
+    def add_steering(self, content: MessageContent) -> bool:
+        if self._closed:
+            return False
         self._steering.append(deepcopy(content))
+        return True
 
-    def add_followup(self, content: MessageContent) -> None:
+    def add_followup(self, content: MessageContent) -> bool:
+        if self._closed:
+            return False
         self._followups.append(deepcopy(content))
+        return True
+
+    def close(self) -> None:
+        """关闭本次运行的入队入口。"""
+        self._closed = True
 
     @staticmethod
     def _consume(queue: deque[MessageContent], mode: QueueMode) -> list[MessageContent]:

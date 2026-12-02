@@ -1,4 +1,4 @@
-"""Read-only events on the per-run stream."""
+"""每次运行的事件流使用的只读事件。"""
 
 from dataclasses import dataclass
 from typing import Literal

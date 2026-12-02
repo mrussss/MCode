@@ -1,4 +1,4 @@
-"""Cooperative cancellation confined to a single asyncio event loop."""
+"""在单个 asyncio 事件循环内协调取消。"""
 
 import asyncio
 import logging
@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 class RunCancelled(Exception):
-    """The run's cancellation token was triggered."""
+    """本次运行的取消令牌已触发。"""
 
 
 class CancellationToken:
@@ -50,7 +50,7 @@ class CancellationToken:
             logger.exception("Cancellation callback failed")
 
     async def run[T](self, operation: Callable[[], Awaitable[T]]) -> T:
-        """Race an operation against the token and join the losing task."""
+        """等待操作完成或令牌触发，并回收尚未完成的任务。"""
         if self.is_cancelled():
             raise RunCancelled(self.reason)
 

@@ -1,4 +1,4 @@
-"""Five ordinary hook points, adapted from My-Pi-Agent."""
+"""参考 My-Pi-Agent 实现的五个普通 Hook 扩展点。"""
 
 import asyncio
 import inspect

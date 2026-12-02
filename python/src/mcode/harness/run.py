@@ -1,4 +1,4 @@
-"""One active run per Harness, with lifecycle state and event forwarding."""
+"""管理单次活动运行的生命周期和事件转发。"""
 
 import asyncio
 import inspect
@@ -66,31 +66,31 @@ class Harness:
         steering_mode: QueueMode = "all",
         followup_mode: QueueMode = "one-at-a-time",
         tool_timeout_s: float | None = None,
-        max_tool_output_bytes: int = 50 * 1024,
+        max_tool_text_output_bytes: int = 50 * 1024,
     ) -> None:
         self._provider = provider.without_sdk_retries() if isinstance(provider, LLM) else provider
         self.hooks = hooks if hooks is not None else HookRegistry()
         self.tools = tools if tools is not None else ToolRegistry()
         self._dispatcher = ToolDispatcher(
             self.tools, ToolExecutor(tool_timeout_s), permission_gate, self.hooks,
-            max_output_bytes=max_tool_output_bytes,
+            max_text_output_bytes=max_tool_text_output_bytes,
         )
         self._policy = retry_policy or AutoRetryPolicy()
         self._observers = tuple(observers)
-        self._queue = MessageQueue(steering_mode, followup_mode)
+        self._queue_modes = steering_mode, followup_mode
         self._state: RunState | None = None
-        self._active: tuple[asyncio.AbstractEventLoop, CancellationToken] | None = None
+        self._active: tuple[asyncio.AbstractEventLoop, CancellationToken, MessageQueue] | None = None
 
     @property
     def state(self) -> RunState | None:
         return self._state
 
     def abort(self, reason: str = "user") -> bool:
-        """Request cancellation, including from outside the owning event loop."""
+        """发出取消请求，支持从其他线程或事件循环调用。"""
         active = self._active
         if active is None:
             return False
-        loop, token = active
+        loop, token, _ = active
         try:
             owner = asyncio.get_running_loop() is loop
         except RuntimeError:
@@ -104,20 +104,30 @@ class Harness:
                 return False
         return True
 
+    def _message_queue(self) -> MessageQueue | None:
+        active = self._active
+        if active is None:
+            return None
+        loop, token, queue = active
+        try:
+            if asyncio.get_running_loop() is loop and not token.is_cancelled():
+                return queue
+        except RuntimeError:
+            pass
+        return None
+
     def steer(self, content: MessageContent) -> bool:
-        if self._active and not self._active[1].is_cancelled():
-            self._queue.add_steering(content)
-            return True
-        return False
+        queue = self._message_queue()
+        return queue is not None and queue.add_steering(content)
 
     def followup(self, content: MessageContent) -> bool:
-        if self._active and not self._active[1].is_cancelled():
-            self._queue.add_followup(content)
-            return True
-        return False
+        queue = self._message_queue()
+        return queue is not None and queue.add_followup(content)
 
     def clear_queue(self) -> None:
-        self._queue.clear()
+        queue = self._message_queue()
+        if queue is not None:
+            queue.clear()
 
     async def run(
         self, user_input: MessageContent, *, messages: Sequence[Message] = (), system_prompt: str = "",
@@ -127,10 +137,11 @@ class Harness:
             raise RuntimeError("Harness already has an active run")
         history = [message.model_copy(deep=True) for message in messages]
         token = CancellationToken()
-        self._active = asyncio.get_running_loop(), token
+        queue = MessageQueue(*self._queue_modes)
+        self._active = asyncio.get_running_loop(), token, queue
         self._state = RunState(uuid4().hex, RunStatus.CREATED, datetime.now(UTC))
         observers = self._observers if on_event is None else (*self._observers, on_event)
-        consume = partial(self._consume, token, history, user_input, system_prompt, observers)
+        consume = partial(self._consume, token, queue, history, user_input, system_prompt, observers)
         runner = asyncio.create_task(consume())
         try:
             return await asyncio.shield(runner)
@@ -143,12 +154,12 @@ class Harness:
                     continue
             raise
         finally:
-            self._queue.clear()
             self._active = None
 
     async def _consume(
         self,
         token: CancellationToken,
+        queue: MessageQueue,
         history: list[Message],
         user_input: MessageContent,
         system_prompt: str,
@@ -158,7 +169,7 @@ class Harness:
         ending = AgentEnd("error", 0, "", "Core ended without a terminal event")
         try:
             async for event in run_agent_loop(
-                self._provider, self._dispatcher, self.hooks, self._queue,
+                self._provider, self._dispatcher, self.hooks, queue,
                 token, self._policy, history, user_input, system_prompt,
             ):
                 if isinstance(event, AgentStart):
@@ -180,13 +191,13 @@ class Harness:
             ending = AgentEnd("error", 0, "", str(error) or type(error).__name__)
             logger.exception("Run failed")
 
-        if ending.blocked_at_start:
-            status = RunStatus.BLOCKED
-        else:
+        if not ending.blocked_at_start:
             self._set_running()
-            status = {
-                "cancelled": RunStatus.CANCELLED, "error": RunStatus.FAILED,
-            }.get(ending.stop_reason, RunStatus.COMPLETED)
+        status = {
+            "cancelled": RunStatus.CANCELLED,
+            "error": RunStatus.FAILED,
+            "blocked": RunStatus.BLOCKED,
+        }.get(ending.stop_reason, RunStatus.COMPLETED)
         self._state = replace(
             self._state, status=status, finished_at=datetime.now(UTC),
             stop_reason=ending.stop_reason, error=ending.error,

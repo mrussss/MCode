@@ -1,4 +1,4 @@
-"""Prepare, authorize, and dispatch a batch while preserving model call order."""
+"""准备、授权和派发工具批次，并按模型调用顺序返回结果。"""
 
 import asyncio
 import logging
@@ -29,7 +29,7 @@ class PermissionDecision:
 
 
 class PermissionGate(Protocol):
-    """Inspect read-only arguments and notify via on_waiting before awaiting approval."""
+    """以只读方式检查工具参数，需要等待审批时先调用 on_waiting。"""
 
     async def authorize(
         self,
@@ -49,15 +49,15 @@ class ToolDispatcher:
         permission_gate: PermissionGate,
         hooks: HookRegistry,
         *,
-        max_output_bytes: int = 50 * 1024,
+        max_text_output_bytes: int = 50 * 1024,
     ) -> None:
-        if max_output_bytes < len(_TRUNCATION):
+        if max_text_output_bytes < len(_TRUNCATION):
             raise ValueError("Output limit must fit the truncation marker")
         self.registry = registry
         self.executor = executor
         self.permission_gate = permission_gate
         self.hooks = hooks
-        self.max_output_bytes = max_output_bytes
+        self.max_text_output_bytes = max_text_output_bytes
 
     async def dispatch(
         self,
@@ -101,7 +101,7 @@ class ToolDispatcher:
                 try:
                     event_loop.call_soon_threadsafe(publish)
                 except RuntimeError:
-                    pass  # A timed-out sync handler can outlive its event loop.
+                    pass  # 同步处理器可能在超时后继续运行，此时事件循环可能已关闭。
 
         def on_waiting() -> None:
             if phase == "authorizing" and not token.is_cancelled():
@@ -194,7 +194,7 @@ class ToolDispatcher:
             except (ValidationError, UnicodeError):
                 logger.exception("Result hook for %s returned invalid content", call.name)
             except RunCancelled:
-                pass  # Preserve the tool outcome obtained before cancellation.
+                pass  # 保留取消前已经取得的工具结果。
 
         result = replace(result, content=content)
         emit(ToolCallEnd(call.id, call.name, status, result.error_code))
@@ -203,14 +203,14 @@ class ToolDispatcher:
     def _limit(self, content: ToolContent) -> ToolContent:
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
         encoded = [
-            block["text"][:self.max_output_bytes + 1].encode("utf-8")
+            block["text"][:self.max_text_output_bytes + 1].encode("utf-8")
             if block["type"] == "text" else None
             for block in blocks
         ]
-        if sum(len(text) for text in encoded if text is not None) <= self.max_output_bytes:
+        if sum(len(text) for text in encoded if text is not None) <= self.max_text_output_bytes:
             return content
 
-        remaining = self.max_output_bytes - len(_TRUNCATION)
+        remaining = self.max_text_output_bytes - len(_TRUNCATION)
         limited = []
         truncated = False
         for block, text in zip(blocks, encoded, strict=True):

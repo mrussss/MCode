@@ -50,7 +50,7 @@ export interface PythonKernelClientOptions {
   model?: string;
   mode?: string;
   pythonExecutable?: string;
-  /** Directory containing the Python backend project and its src/ tree. */
+  /** 包含 Python 后端项目和 src/ 目录的路径。 */
   pythonProject?: string;
   continueSession?: boolean;
   resume?: string | boolean;
@@ -241,7 +241,7 @@ export class PythonKernelClient extends EventEmitter {
         "id" in msg &&
         (msg.result !== undefined || msg.error !== undefined)
       ) {
-        // RPC Response
+        // 处理 RPC 响应。
         const res = msg as JsonRpcResponse;
         const pending = this.pendingRequests.get(res.id);
         if (pending) {
@@ -253,9 +253,9 @@ export class PythonKernelClient extends EventEmitter {
           }
         }
       } else if (msg.method === "event") {
-        // RPC Event Notification
+        // 处理 RPC 事件通知。
         const notif = msg as JsonRpcNotification;
-        // SAFETY: notif.params is serialized by Python rpc_server.serialize_event to conform to AgentEvent schema
+        // Python RPC 适配器按 AgentEvent 的协议格式序列化 params。
         const event = notif.params as unknown as AgentEvent;
         this.emit("event", event);
         if (this.activeEventCallback) {

@@ -36,7 +36,7 @@ class LLM:
         self.config = config
 
     def without_sdk_retries(self) -> LLM:
-        """Give the agent sole ownership of retries without changing other callers."""
+        """由 Agent 统一管理自身的请求重试，保留原客户端供其他调用方使用。"""
         return self if self.config.max_retries == 0 else LLM(self.config.model_copy(update={"max_retries": 0}))
 
     @property
