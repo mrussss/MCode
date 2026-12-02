@@ -1,0 +1,10 @@
+# MCode Runtime
+
+MCode runs on Python 3.15. The local My-Pi-Agent reference was inspected at
+`f7644f6c30504c533b856dc7abdee053556a00ef`.
+
+The Session contract uses UUIDs for records and history entries, parent links
+for history paths, and versioned JSONL records. The Core interfaces accept
+an awaited message commit with a sequence number and a separate model-view
+preparation callback. Harness supplies the run identity and binds both
+callbacks to the active Session.
