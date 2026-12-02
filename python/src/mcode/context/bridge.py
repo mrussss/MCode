@@ -29,7 +29,12 @@ def bind_history(request: ContextRequest, snapshot: SessionSnapshot | None) -> C
     ):
         raise ContextHistoryError("Context request refers to a stale session head")
     messages = snapshot.messages
-    if conversation != [entry.message for entry in messages if not instruction(entry.message)]:
+    def normalized(message: dict) -> dict:
+        return {**message, "metadata": message.get("metadata")}
+
+    if [normalized(message) for message in conversation] != [
+        normalized(entry.message) for entry in messages if not instruction(entry.message)
+    ]:
         raise ContextHistoryError("Context request does not match the committed branch history")
 
     positions = {entry.entry_id: index for index, entry in enumerate(snapshot.entries)}

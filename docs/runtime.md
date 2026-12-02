@@ -35,3 +35,15 @@ entry, and retained tail IDs. Recovery selects a summary on the active ancestry
 path. A fork after a compaction inherits it. A rewind before it sees the original
 history. Summaries are generated with no tool schemas, checked against the
 summary request budget, and only appended after the resulting view fits.
+
+Harness waits for durable User, Assistant and Tool Result commits. Assistant
+tool requests are committed before dispatch. Parallel result commits follow
+the original call order. Context is prepared for every model attempt, including
+retries, and Usage feeds calibration before the next request. Hook overrides
+are checked as temporary views.
+
+For a persistent Session, Steering stays in the current run and queued
+Follow-up starts a new run after the prior run reaches its durable terminal
+record. Failed, blocked and cancelled runs discard pending input. Use
+`contextlib.aclosing` when consuming only part of a Harness stream. Close
+cancels ongoing work and waits for its terminal write.

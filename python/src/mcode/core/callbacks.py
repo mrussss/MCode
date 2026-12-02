@@ -6,6 +6,8 @@ from typing import Protocol
 
 from my_agent_llm import Message
 
+from .events import Event
+
 
 class MessageCommit(Protocol):
     async def __call__(self, message: Message, *, sequence: int) -> None: ...
@@ -15,6 +17,13 @@ class MessageCommit(Protocol):
 class RequestInfo:
     tools: list[dict]
     iteration: int
+    history_overridden: bool = False
 
 
-type ContextPreparation = Callable[[list[Message], RequestInfo], Awaitable[list[Message]]]
+@dataclass(frozen=True, slots=True)
+class PreparedRequest:
+    messages: list[Message]
+    events: tuple[Event, ...] = ()
+
+
+type ContextPreparation = Callable[[list[Message], RequestInfo], Awaitable[PreparedRequest]]

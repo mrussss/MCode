@@ -3,17 +3,20 @@
 import asyncio
 import inspect
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
-from functools import partial
 from uuid import uuid4
 
 from my_agent_llm import LLM, Message, MessageContent
 
-from mcode.core.cancellation import CancellationToken
-from mcode.core.events import AgentEnd, AgentStart, Event
+from mcode.context import ContextManager, ContextRequest
+from mcode.context.bridge import instruction
+from mcode.core.callbacks import PreparedRequest, RequestInfo
+from mcode.core.cancellation import CancellationToken, RunCancelled
+from mcode.core.events import AgentEnd, AgentStart, ContextCompacted, ContextWarning, Event
 from mcode.core.hooks import HookRegistry
 from mcode.core.loop import ModelProvider, run_agent_loop
 from mcode.core.message_queue import MessageQueue, QueueMode
@@ -21,6 +24,9 @@ from mcode.core.retry import AutoRetryPolicy
 from mcode.core.tools.catalog import ToolRegistry
 from mcode.core.tools.dispatcher import PermissionGate, ToolDispatcher
 from mcode.core.tools.executor import ToolExecutor
+from mcode.session import Session
+
+from .errors import MessageCommitError, RunAlreadyActiveError
 
 logger = logging.getLogger(__name__)
 type Observer = Callable[[Event], None | Awaitable[None]]
@@ -44,6 +50,9 @@ class RunState:
     finished_at: datetime | None = None
     stop_reason: str | None = None
     error: str | None = None
+    error_code: str | None = None
+    session_id: str | None = None
+    branch_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +76,23 @@ class Harness:
         followup_mode: QueueMode = "one-at-a-time",
         tool_timeout_s: float | None = None,
         max_tool_text_output_bytes: int = 50 * 1024,
+        context: ContextManager | None = None,
+        context_window: int | None = None,
+        model: str | None = None,
+        provider_name: str | None = None,
+        max_output_tokens: int | None = None,
     ) -> None:
         self._provider = provider.without_sdk_retries() if isinstance(provider, LLM) else provider
+        config = provider.config if isinstance(provider, LLM) else None
+        self._model = model or (config.model if config else None) or "unknown"
+        self._provider_name = provider_name or (config.provider if config else type(provider).__name__)
+        self._context_window = context_window
+        self._max_output_tokens = (
+            max_output_tokens if max_output_tokens is not None else (config.max_tokens if config else None)
+        )
+        if self._max_output_tokens is None:
+            self._max_output_tokens = 4096
+        self.context = context if context is not None else ContextManager()
         self.hooks = hooks if hooks is not None else HookRegistry()
         self.tools = tools if tools is not None else ToolRegistry()
         self._dispatcher = ToolDispatcher(
@@ -94,7 +118,7 @@ class Harness:
         if active is None:
             return False
         loop, token, queue = active
-        if queue.is_closed:
+        if queue.is_closed or token.is_cancelled():
             return False
 
         def cancel_if_active() -> None:
@@ -141,67 +165,207 @@ class Harness:
             queue.clear()
 
     async def run(
-        self, user_input: MessageContent, *, messages: Sequence[Message] = (), system_prompt: str = "",
+        self, user_input: MessageContent | None = None, *, session: Session | None = None,
+        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: str = "",
         on_event: Observer | None = None,
     ) -> RunResult:
         if self._active is not None:
-            raise RuntimeError("Harness already has an active run")
+            raise RunAlreadyActiveError("Harness already has an active run")
+        if (user_input is None) == (prompt is None):
+            raise ValueError("Supply one prompt")
+        if session is not None and messages:
+            raise ValueError("History is loaded from the supplied session")
+        content = user_input if user_input is not None else prompt
+        assert content is not None
         history = [message.model_copy(deep=True) for message in messages]
         token = CancellationToken()
+        delivery = CancellationToken()
         queue = MessageQueue(*self._queue_modes)
         self._active = asyncio.get_running_loop(), token, queue
-        self._state = RunState(uuid4().hex, RunStatus.CREATED, datetime.now(UTC))
         observers = self._observers if on_event is None else (*self._observers, on_event)
-        consume = partial(self._consume, token, queue, history, user_input, system_prompt, observers)
-        runner = asyncio.create_task(consume())
+        runner = asyncio.create_task(self._execute(
+            token, queue, history, content, system_prompt, observers, delivery, session,
+        ))
         try:
             return await asyncio.shield(runner)
         except asyncio.CancelledError:
+            delivery.cancel("consumer closed")
             token.cancel("external")
             while not runner.done():
                 try:
                     await asyncio.shield(runner)
                 except asyncio.CancelledError:
                     continue
+            if not runner.cancelled():
+                runner.exception()  # Retrieve any exception after the caller has cancelled.
             raise
         finally:
             self._active = None
 
+    async def stream(
+        self, user_input: MessageContent | None = None, *, session: Session | None = None,
+        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: str = "",
+        on_event: Observer | None = None,
+    ) -> AsyncGenerator[Event]:
+        """Yield ordered events. Close the generator to cancel and join an unfinished run."""
+        events: asyncio.Queue[Event | None] = asyncio.Queue(maxsize=128)
+
+        async def observe(event: Event) -> None:
+            await events.put(event)
+            if on_event is not None:
+                outcome = on_event(event)
+                if inspect.isawaitable(outcome):
+                    await outcome
+
+        async def execute() -> RunResult:
+            try:
+                return await self.run(
+                    user_input, session=session, prompt=prompt, messages=messages,
+                    system_prompt=system_prompt, on_event=observe,
+                )
+            finally:
+                if not asyncio.current_task().cancelling():
+                    await events.put(None)
+
+        task = asyncio.create_task(execute())
+        try:
+            while (event := await events.get()) is not None:
+                yield event
+            await task
+        finally:
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    async def _execute(
+        self, token: CancellationToken, queue: MessageQueue, history: list[Message],
+        content: MessageContent, system_prompt: str, observers: tuple[Observer, ...],
+        delivery: CancellationToken, session: Session | None,
+    ) -> RunResult:
+        inputs = [content]
+        while True:
+            run_id = str(uuid4())
+            self._state = RunState(
+                run_id, RunStatus.CREATED, datetime.now(UTC), session_id=session.session_id if session else None,
+            )
+            if session is not None:
+                try:
+                    snapshot = await session.start_run(run_id)
+                except Exception as error:
+                    queue.close()
+                    queue.clear()
+                    return await self._finish(self._execution_error(error), history, None, observers, delivery)
+                self._state = replace(self._state, branch_id=snapshot.branch.branch_id)
+            try:
+                if session is not None:
+                    history = [Message.model_validate(entry.message) for entry in snapshot.messages]
+                result = await self._consume(
+                    token, queue, history, inputs, system_prompt, observers, delivery, session,
+                )
+            except Exception as error:
+                queue.close()
+                queue.clear()
+                return await self._finish(self._execution_error(error), history, session, observers, delivery)
+
+            if session is None or result.state.status != RunStatus.COMPLETED or token.is_cancelled():
+                return result
+            inputs = queue.get_followup_messages()
+            if not inputs:
+                return result
+            next_queue = MessageQueue(*self._queue_modes)
+            for item in queue.take_followups():
+                next_queue.add_followup(item)
+            queue = next_queue
+            self._active = asyncio.get_running_loop(), token, queue
+
     async def _consume(
-        self,
-        token: CancellationToken,
-        queue: MessageQueue,
-        history: list[Message],
-        user_input: MessageContent,
-        system_prompt: str,
-        observers: tuple[Observer, ...],
+        self, token: CancellationToken, queue: MessageQueue, history: list[Message],
+        inputs: list[MessageContent], system_prompt: str, observers: tuple[Observer, ...],
+        delivery: CancellationToken, session: Session | None,
     ) -> RunResult:
         assert self._state is not None
-        ending = AgentEnd("error", 0, "", "Core ended without a terminal event")
-        try:
-            async for event in run_agent_loop(
-                self._provider, self._dispatcher, self.hooks, queue,
-                token, self._policy, history, user_input, system_prompt,
-            ):
-                if isinstance(event, AgentStart):
-                    self._set_running()
-                if isinstance(event, AgentEnd):
-                    ending = event
-                for observer in observers:
-                    try:
-                        result = observer(event)
-                        if inspect.isawaitable(result):
-                            await result
-                    except asyncio.CancelledError:
-                        if asyncio.current_task().cancelling():
-                            raise
-                        logger.exception("Run observer cancelled itself")
-                    except Exception:
-                        logger.exception("Run observer failed")
-        except Exception as error:
-            ending = AgentEnd("error", 0, "", str(error) or type(error).__name__)
-            logger.exception("Run failed")
+        run_id = self._state.run_id
+        last_estimate: tuple[ContextRequest, int] | None = None
+        warnings_seen: set[str] = set()
 
+        async def commit(message: Message, *, sequence: int) -> None:
+            if session is not None:
+                try:
+                    await session.append_message(
+                        message.model_dump(mode="json"), run_id=run_id, sequence=sequence,
+                        commit_id=f"{run_id}:{sequence}",
+                    )
+                except Exception as error:
+                    raise MessageCommitError("Could not commit the message to the session") from error
+            usage = (message.metadata or {}).get("usage")
+            if message.role == "assistant" and last_estimate and isinstance(usage, dict):
+                request, raw_tokens = last_estimate
+                self.context.estimator.calibrate(request, usage, raw_tokens)
+
+        async def summarize(messages: list[dict], output_tokens: int) -> str:
+            assert isinstance(self._provider, LLM)
+            response = await self._provider.achat(
+                [Message.model_validate(message) for message in messages], tools=[], max_tokens=output_tokens,
+            )
+            return response.content
+
+        async def prepare(messages: list[Message], info: RequestInfo) -> PreparedRequest:
+            nonlocal last_estimate
+            bound_session = session if not info.history_overridden else None
+            snapshot = await bound_session.get_history() if bound_session else None
+            request = ContextRequest(
+                model=self._model, provider=self._provider_name, context_window=self._context_window,
+                max_output_tokens=self._max_output_tokens, tool_schemas=info.tools,
+                messages=[message.model_dump(mode="json") for message in messages],
+                session_id=snapshot.info.session_id if snapshot else None,
+                branch_id=snapshot.branch.branch_id if snapshot else None,
+                head_entry_id=snapshot.branch.head_entry_id if snapshot else None,
+            )
+            view = await self.context.prepare(
+                request, session=bound_session, snapshot=snapshot, run_id=run_id,
+                summarizer=summarize if isinstance(self._provider, LLM) and self.context.summarizer is None else None,
+            )
+            last_estimate = request, self.context.estimator.raw(request, view.messages)
+            events: list[Event] = []
+            for warning in view.warnings:
+                if warning not in warnings_seen:
+                    events.append(ContextWarning(warning))
+                    warnings_seen.add(warning)
+            if view.compacted:
+                assert view.compaction_entry_id is not None and view.tokens_before_compaction is not None
+                summary = next(message["content"] for message in view.messages if not instruction(message))
+                events.append(ContextCompacted(
+                    view.compaction_entry_id, view.tokens_before_compaction, view.estimated_tokens,
+                    view.budget.input_budget, summary,
+                ))
+            return PreparedRequest([Message.model_validate(message) for message in view.messages], tuple(events))
+
+        ending = AgentEnd("error", 0, "", "Core ended without a terminal event", error_code="RunExecutionError")
+        async for event in run_agent_loop(
+            self._provider, self._dispatcher, self.hooks, queue, token, self._policy, history, inputs[0],
+            system_prompt, on_message_committed=commit, prepare_context=prepare,
+            defer_followups=session is not None, additional_inputs=inputs[1:],
+            max_output_tokens=self._max_output_tokens if isinstance(self._provider, LLM) else None,
+        ):
+            if isinstance(event, AgentEnd):
+                ending = event
+                continue
+            if isinstance(event, AgentStart):
+                self._set_running()
+            await self._notify(event, observers, delivery)
+        return await self._finish(ending, history, session, observers, delivery)
+
+    @staticmethod
+    def _execution_error(error: Exception) -> AgentEnd:
+        code = type(error).__name__
+        return AgentEnd("error", 0, "", str(error) or code, error_code=code)
+
+    async def _finish(
+        self, ending: AgentEnd, history: list[Message], session: Session | None,
+        observers: tuple[Observer, ...], delivery: CancellationToken,
+    ) -> RunResult:
+        assert self._state is not None
         if not ending.blocked_at_start:
             self._set_running()
         status = {
@@ -209,11 +373,40 @@ class Harness:
             "error": RunStatus.FAILED,
             "blocked": RunStatus.BLOCKED,
         }.get(ending.stop_reason, RunStatus.COMPLETED)
+        if session is not None:
+            try:
+                await session.finish_run(self._state.run_id, status, ending.stop_reason)
+            except Exception as error:
+                logger.exception("Could not record the terminal run status")
+                status = RunStatus.FAILED
+                ending = replace(
+                    ending, stop_reason="error", error="Could not persist the terminal run status",
+                    error_code=type(error).__name__,
+                )
         self._state = replace(
-            self._state, status=status, finished_at=datetime.now(UTC),
-            stop_reason=ending.stop_reason, error=ending.error,
+            self._state, status=status, finished_at=datetime.now(UTC), stop_reason=ending.stop_reason,
+            error=ending.error, error_code=ending.error_code,
         )
+        await self._notify(ending, observers, delivery)
         return RunResult(self._state, tuple(history), ending.final_text)
+
+    @staticmethod
+    async def _notify(event: Event, observers: tuple[Observer, ...], delivery: CancellationToken) -> None:
+        for observer in observers:
+            if delivery.is_cancelled():
+                return
+            try:
+                outcome = observer(event)
+                if inspect.isawaitable(outcome):
+                    await delivery.run(lambda: outcome)
+            except RunCancelled:
+                return
+            except asyncio.CancelledError:
+                if asyncio.current_task().cancelling():
+                    raise
+                logger.exception("Run observer cancelled itself")
+            except Exception:
+                logger.exception("Run observer failed")
 
     def _set_running(self) -> None:
         assert self._state is not None

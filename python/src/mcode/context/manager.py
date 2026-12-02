@@ -124,7 +124,7 @@ class ContextManager:
         return ContextView(
             deepcopy(render(visible, summary)), tokens, budget,
             tuple(item.entry_id for item in visible if item.entry_id is not None),
-            compaction.entry_id if compaction else None, compacted, tuple(warnings),
+            compaction.entry_id if compaction else None, compacted, tuple(warnings), before if compacted else None,
         )
 
     async def _commit(

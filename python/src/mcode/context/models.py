@@ -37,3 +37,4 @@ class ContextView:
     compaction_entry_id: str | None = None
     compacted: bool = False
     warnings: tuple[str, ...] = ()
+    tokens_before_compaction: int | None = None

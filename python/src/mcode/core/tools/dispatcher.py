@@ -2,10 +2,9 @@
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from functools import partial
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ValidationError
@@ -66,13 +65,30 @@ class ToolDispatcher:
         emit: Callable[[Event], None],
         *,
         incomplete: bool = False,
+        on_result: Callable[[ToolCallResult], Awaitable[None]] | None = None,
     ) -> list[ToolCallResult]:
         tools = [self.registry.get(call.name) for call in calls]
-        return await self.executor.execute_batch(
-            [partial(self._dispatch_one, call, tool, token, emit, incomplete)
-             for call, tool in zip(calls, tools, strict=True)],
-            parallel_safe=all(tool is not None and tool.parallel_safe for tool in tools),
-        )
+        turns = [asyncio.Event() for _ in range(len(calls) + 1)]
+        turns[0].set()
+
+        async def dispatch_one(index: int) -> ToolCallResult:
+            result = await self._dispatch_one(calls[index], tools[index], token, emit, incomplete)
+            if on_result is not None:
+                # Tool work can finish out of order. Commit in the model's call order.
+                await turns[index].wait()
+                await on_result(result)
+                turns[index + 1].set()
+            return result
+
+        try:
+            return await self.executor.execute_batch(
+                [lambda index=index: dispatch_one(index) for index in range(len(calls))],
+                parallel_safe=all(tool is not None and tool.parallel_safe for tool in tools),
+            )
+        except ExceptionGroup as group:
+            if len(group.exceptions) == 1:
+                raise group.exceptions[0] from group
+            raise
 
     async def _dispatch_one(
         self,

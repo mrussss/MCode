@@ -19,6 +19,7 @@ class AgentEnd:
     final_text: str
     error: str | None = None
     blocked_at_start: bool = False
+    error_code: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +81,22 @@ class AutoRetryEnd:
     final_error: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ContextCompacted:
+    entry_id: str
+    tokens_before: int
+    tokens_after: int
+    input_budget: int
+    summary: str
+
+
+@dataclass(frozen=True, slots=True)
+class ContextWarning:
+    message: str
+
+
 type Event = (
     AgentStart | AgentEnd | MessageStart | MessageUpdate | MessageEnd
     | ToolCallStart | ToolCallUpdate | ToolCallEnd | AutoRetryStart | AutoRetryEnd
+    | ContextCompacted | ContextWarning
 )

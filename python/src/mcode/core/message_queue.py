@@ -54,6 +54,9 @@ class MessageQueue:
     def get_followup_messages(self) -> list[MessageContent]:
         return self._consume(self._followups, self.followup_mode)
 
+    def take_followups(self) -> list[MessageContent]:
+        return self._consume(self._followups, "all")
+
     def clear(self) -> None:
         self._steering.clear()
         self._followups.clear()

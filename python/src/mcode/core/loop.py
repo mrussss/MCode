@@ -1,7 +1,8 @@
 """参考 My-Pi-Agent 实现的通用 ReAct 循环。"""
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+import logging
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from copy import deepcopy
 from typing import Protocol
 
@@ -11,6 +12,7 @@ from my_agent_llm.events import (
 from my_agent_llm.models import Message, MessageContent, ToolCall, TurnOutcome
 from my_agent_llm.stream import closing_stream
 
+from .callbacks import ContextPreparation, MessageCommit, RequestInfo
 from .cancellation import CancellationToken, RunCancelled
 from .events import (
     AgentEnd, AgentStart, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart, MessageUpdate,
@@ -19,7 +21,11 @@ from .events import (
 from .hooks import AgentStartHook, BeforeModelCallHook, HookRegistry, UserInputHook
 from .message_queue import MessageQueue
 from .retry import AutoRetryPolicy
+from .tools.catalog import ToolCallResult
 from .tools.dispatcher import ToolDispatcher
+
+
+logger = logging.getLogger(__name__)
 
 
 class ModelProvider(Protocol):
@@ -31,7 +37,6 @@ class ModelProvider(Protocol):
 
 async def _request_model(
     provider: ModelProvider,
-    view: list[Message],
     tools: list[dict],
     token: CancellationToken,
     policy: AutoRetryPolicy,
@@ -39,9 +44,13 @@ async def _request_model(
     emit: Callable[[Event], None],
     publish_delta: Callable[[MessageUpdate], Awaitable[None]],
     used_ids: set[str],
+    prepare: Callable[[], Awaitable[list[Message]]],
+    commit: Callable[[Message], Awaitable[None]],
+    max_output_tokens: int | None,
 ) -> tuple[Message, list[ToolCall]]:
-    async def consume(attempt_id: int) -> tuple[Message, list[ToolCall]]:
-        async with closing_stream(provider.astream_events(view, tools=tools, signal=token)) as stream:
+    async def consume(attempt_id: int, view: list[Message]) -> tuple[Message, list[ToolCall]]:
+        options = {"max_tokens": max_output_tokens} if max_output_tokens is not None else {}
+        async with closing_stream(provider.astream_events(view, tools=tools, signal=token, **options)) as stream:
             async for event in stream:
                 match event:
                     case TextDeltaEvent(delta=delta):
@@ -78,10 +87,11 @@ async def _request_model(
     final_error = None
     try:
         while not token.is_cancelled():
+            view = await token.run(prepare)
             attempt_id = next_attempt()
             emit(MessageStart(attempt_id))
             try:
-                message, calls = await token.run(lambda: consume(attempt_id))
+                message, calls = await token.run(lambda: consume(attempt_id, view))
                 metadata = message.metadata or {}
                 usage = metadata.get("usage")
                 usage_pairs = tuple(
@@ -117,12 +127,20 @@ async def _request_model(
                     emit(AutoRetryStart(retry, policy.max_retries, delay, final_error))
                 await policy.wait(delay, token)
             else:
+                try:
+                    await commit(message)
+                except Exception:
+                    emit(MessageEnd(attempt_id, "discarded", "error"))
+                    raise
                 emit(committed)
                 success = True
                 return message, calls
         raise RunCancelled(token.reason)
     except RunCancelled:
         final_error = token.reason or "cancelled"
+        raise
+    except Exception as error:
+        final_error = str(error)
         raise
     finally:
         if retry_started:
@@ -139,6 +157,12 @@ async def run_agent_loop(
     messages: list[Message],
     user_input: MessageContent,
     system_prompt: str = "",
+    *,
+    on_message_committed: MessageCommit | None = None,
+    prepare_context: ContextPreparation | None = None,
+    defer_followups: bool = False,
+    additional_inputs: Sequence[MessageContent] = (),
+    max_output_tokens: int | None = None,
 ) -> AsyncGenerator[Event]:
     """输出单一事件流，并将已提交的消息写入本次运行历史。"""
     # 积压达到阈值后，模型增量等待，工具进度可丢弃，关键事件继续按序交付。
@@ -165,6 +189,18 @@ async def run_agent_loop(
         stop_reason = "completed"
         fatal = None
         blocked_at_start = False
+        error_code = None
+        sequence = 0
+
+        async def commit(message: Message) -> None:
+            nonlocal sequence
+            if on_message_committed is not None:
+                await on_message_committed(message.model_copy(deep=True), sequence=sequence)
+            messages.append(message)
+            sequence += 1
+
+        async def commit_tool_result(result: ToolCallResult) -> None:
+            await commit(result.to_message())
 
         def next_attempt() -> int:
             nonlocal attempt_id
@@ -190,7 +226,9 @@ async def run_agent_loop(
 
         try:
             initial, blocked_reason = await accept(user_input)
-            if initial is None:
+            additional = await accept_all(list(additional_inputs))
+            current = ([initial] if initial is not None else []) + additional
+            if not current:
                 stop_reason, fatal, blocked_at_start = "blocked", blocked_reason, True
                 return
             start = await token.run(lambda: hooks.emit(AgentStartHook(system_prompt)))
@@ -198,8 +236,7 @@ async def run_agent_loop(
                 stop_reason, fatal, blocked_at_start = "blocked", start.reason or "Run blocked by hook", True
                 return
             effective_system = start.updated_system_prompt if start and start.updated_system_prompt is not None else system_prompt
-            emit(AgentStart(effective_system, initial.text_content))
-            current = [initial]
+            emit(AgentStart(effective_system, current[0].text_content))
             used_ids: set[str] = set()
             schemas = dispatcher.registry.get_schemas()
             while current:  # 外层循环在收到 Follow-up 后执行下一项任务。
@@ -207,7 +244,8 @@ async def run_agent_loop(
                 while need_model or current:  # 工具结果和 Steering 推动当前任务继续执行。
                     if token.is_cancelled():
                         raise RunCancelled(token.reason)
-                    messages.extend(current)
+                    for entry in current:
+                        await commit(entry)
                     current = []
                     iteration += 1
                     view = list(messages)
@@ -217,6 +255,7 @@ async def run_agent_loop(
                         view.insert(0, Message(role="system", content=effective_system))
                     # Hook 只能编辑本轮的模型请求视图，已提交的历史受副本保护。
                     hook = None
+                    history_overridden = False
                     if hooks.has_handlers(BeforeModelCallHook):
                         hook = await token.run(lambda: hooks.emit(BeforeModelCallHook(
                             [message.model_copy(deep=True) for message in view], iteration,
@@ -227,18 +266,28 @@ async def run_agent_loop(
                             return
                         if hook.updated_messages is not None:
                             view = hook.updated_messages
+                            history_overridden = True
+
+                    async def prepare() -> list[Message]:
+                        if prepare_context is None:
+                            return view
+                        prepared = await prepare_context(view, RequestInfo(schemas, iteration, history_overridden))
+                        for event in prepared.events:
+                            emit(event)
+                        return prepared.messages
+
                     message, calls = await _request_model(
-                        provider, view, schemas, token, policy, next_attempt, emit, publish_delta, used_ids,
+                        provider, schemas, token, policy, next_attempt, emit, publish_delta, used_ids, prepare, commit,
+                        max_output_tokens,
                     )
-                    messages.append(message)
                     used_ids.update(call.id for call in calls)
                     final_text = message.text_content
                     stop_reason = str((message.metadata or {}).get("stop_reason") or "completed")
                     results = await dispatcher.dispatch(
                         calls, token, emit,
                         incomplete=stop_reason in (TurnOutcome.LENGTH, TurnOutcome.CONTENT_FILTER),
+                        on_result=commit_tool_result,
                     ) if calls else []
-                    messages.extend(result.to_message() for result in results)
                     if token.is_cancelled():
                         raise RunCancelled(token.reason)
                     if any(result.terminate for result in results):
@@ -249,7 +298,9 @@ async def run_agent_loop(
                 while not current:
                     if token.is_cancelled():
                         raise RunCancelled(token.reason)
-                    queued = queue.get_steering_messages() or queue.get_followup_messages()
+                    queued = queue.get_steering_messages()
+                    if not queued and not defer_followups:
+                        queued = queue.get_followup_messages()
                     if not queued:
                         # 两类消息均为空，直接进入 finally 封口，中间不让出事件循环。
                         break
@@ -257,13 +308,16 @@ async def run_agent_loop(
         except RunCancelled:
             stop_reason = "cancelled"
         except Exception as error:
-            stop_reason, fatal = "error", str(error) or type(error).__name__
+            logger.debug("Core execution failed", exc_info=error)
+            error_code = type(error).__name__
+            stop_reason, fatal = "error", str(error) or error_code
         finally:
-            if token.is_cancelled():
+            if token.is_cancelled() and error_code is None:
                 stop_reason, fatal, blocked_at_start = "cancelled", None, False
             queue.close()
-            queue.clear()
-            emit(AgentEnd(stop_reason, iteration, final_text, fatal, blocked_at_start))
+            if not defer_followups or stop_reason in ("error", "cancelled", "blocked"):
+                queue.clear()
+            emit(AgentEnd(stop_reason, iteration, final_text, fatal, blocked_at_start, error_code))
             pending.put_nowait(None)
 
     dispatcher.registry.begin_run()

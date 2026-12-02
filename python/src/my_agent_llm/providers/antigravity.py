@@ -397,6 +397,8 @@ class AntigravityProvider(OpenAIProvider):
         # 3. 构造请求体
         contents, system_instruction = self._convert_antigravity_messages(messages)
         request_obj: dict[str, Any] = {"contents": contents}
+        if kwargs.get("max_tokens") is not None:
+            request_obj["generationConfig"] = {"maxOutputTokens": kwargs["max_tokens"]}
         if system_instruction:
             request_obj["systemInstruction"] = system_instruction
         tool_decl = self._convert_tools(tools)
