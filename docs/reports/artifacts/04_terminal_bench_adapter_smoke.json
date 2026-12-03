@@ -1,0 +1,51 @@
+{
+  "model_source": "local_mock",
+  "synthetic_usage": true,
+  "harbor_version": "0.27.0",
+  "harbor_trial_id": "c8f4edb0-2e26-4b8d-908a-4c02335655a6",
+  "verifier_reward": 0.0,
+  "reward_valid": true,
+  "leftover_containers": 0,
+  "leftover_networks": 0,
+  "metrics": {
+    "schema_version": 1,
+    "benchmark": "terminal-bench-2.1",
+    "task_id": "terminal-bench/schemelike-metacircular-eval",
+    "run_id": "5872a0fc-3f17-4479-964c-a4567c12caf7",
+    "session_id": "da40ac06-099f-452d-ba80-89f211de8b24",
+    "model": "deepseek/deepseek-flash",
+    "run_status": "completed",
+    "run_error_code": null,
+    "stop_reason": "completed",
+    "duration_ms": 1722.147,
+    "model_attempts": 7,
+    "main_agent_usage": {
+      "prompt_tokens_non_cached": 70,
+      "cache_read_tokens": 14,
+      "input_tokens_total": 84,
+      "completion_tokens": 28,
+      "total_tokens": 112
+    },
+    "usage_missing_attempts": 0,
+    "usage_complete": true,
+    "compaction_usage_included": false,
+    "tools": {
+      "tool_calls": 6,
+      "tool_statuses": {
+        "success": 6
+      }
+    },
+    "retries": 0,
+    "compactions": 0,
+    "compaction_token_delta": 0,
+    "trace_complete": true,
+    "trace": {
+      "path": "traces/5872a0fc-3f17-4479-964c-a4567c12caf7.jsonl",
+      "complete": true
+    },
+    "api_cost": null,
+    "adapter_error": null,
+    "harbor_trial_id": "c8f4edb0-2e26-4b8d-908a-4c02335655a6",
+    "harbor_agent_session_id": "schemelike-metacircular-eval__wEHVMjL__agent"
+  }
+}
