@@ -1,0 +1,21 @@
+Skipped: agents[0]: kwargs validation; agent has no options schema.
+       oracle agent auth resolution (dry run)        
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Setting             ┃ Value                       ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Parsed provider     │ Not resolved                │
+├─────────────────────┼─────────────────────────────┤
+│ Resolved model      │ Agent default               │
+├─────────────────────┼─────────────────────────────┤
+│ Endpoint            │ Agent/SDK default (unknown) │
+├─────────────────────┼─────────────────────────────┤
+│ API format          │ Agent/SDK default           │
+├─────────────────────┼─────────────────────────────┤
+│ API key precedence  │ No agent auth resolution    │
+├─────────────────────┼─────────────────────────────┤
+│ Base URL precedence │ No agent auth resolution    │
+└─────────────────────┴─────────────────────────────┘
+No agent auth resolution
+Keys and model availability were not verified. Native login or other 
+authentication may apply when no API key is found.
+Docker daemon is not running. Please start Docker and try again.

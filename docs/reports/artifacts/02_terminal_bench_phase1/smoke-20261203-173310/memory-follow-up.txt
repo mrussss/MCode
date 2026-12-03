@@ -1,0 +1,9 @@
+2026-12-03T17:55:24+08:00
+               total        used        free      shared  buff/cache   available
+Mem:           9.7Gi       2.7Gi       1.6Gi        49Mi       5.4Gi       6.8Gi
+Swap:          3.0Gi       0.0Ki       3.0Gi
+MemTotal:       10186400 kB
+MemAvailable:    7085488 kB
+SwapTotal:       3145728 kB
+SwapFree:        3145560 kB
+vmmemWSL workingSetBytes=9575223296

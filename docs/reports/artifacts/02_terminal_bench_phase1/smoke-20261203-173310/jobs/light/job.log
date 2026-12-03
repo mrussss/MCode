@@ -1,0 +1,3 @@
+Agent 'oracle' does not declare an options_model; leftover kwargs are ignored
+Skipping image OS validation for alexgshaw/schemelike-metacircular-eval:20251031: docker inspect returned 1
+Collecting main service artifacts

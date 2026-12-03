@@ -1,0 +1,2 @@
+PASS: three mocked SDK requests preserve two tool rounds, reasoning, requested wire fields, and Usage
+EXPECTED: a direct thinking keyword is rejected by the SDK. Use extra_body.

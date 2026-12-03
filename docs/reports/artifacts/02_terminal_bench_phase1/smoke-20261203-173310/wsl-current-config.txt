@@ -1,0 +1,8 @@
+
+[wsl2]
+processors=8
+memory=10GB
+networkingMode=mirrored
+C:\Users\Lenovo\AppData\Local\Docker\wsl\disk\docker_data.vhdx bytes=29444014080
+
+

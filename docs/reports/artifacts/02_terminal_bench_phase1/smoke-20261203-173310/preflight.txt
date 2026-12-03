@@ -1,0 +1,38 @@
+2026-12-03T17:33:10+08:00
+Client:
+ Version:           29.8.1
+ API version:       1.56
+ Go version:        go1.26.8
+ Git commit:        4a63305
+ Built:             Tue Sep 15 16:24:42 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Desktop 4.93.0 (240920)
+ Engine:
+  Version:          29.8.1
+  API version:      1.56 (minimum version 1.40)
+  Go version:       go1.26.8
+  Git commit:       464cd50
+  Built:            Tue Sep 15 16:25:38 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.3.5
+  GitCommit:        1294c24a7da8e5a793ed378161673abe94118892
+ runc:
+  Version:          1.5.1
+  GitCommit:        v1.5.1-0-g8f2685a4
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+Docker Compose version v5.5.1
+Root=/var/lib/docker Storage=overlayfs RAM=10430873600
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdd       1007G  105G  851G  11% /
+C:\             401G  349G   52G  88% /mnt/c
+               total        used        free      shared  buff/cache   available
+Mem:           9.7Gi       2.4Gi       3.8Gi        49Mi       3.5Gi       7.1Gi
+Swap:          3.0Gi          0B       3.0Gi
+Filesystem                Size      Used Available Use% Mounted on
+/dev/sde               1006.9G     26.7G    928.9G   3% /mnt/docker-desktop-disk

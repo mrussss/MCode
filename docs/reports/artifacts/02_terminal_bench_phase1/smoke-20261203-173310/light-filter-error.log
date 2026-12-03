@@ -1,0 +1,184 @@
+Tip: There are many benchmarks available in Harbor's registry.
+Run `harbor datasets list` to see all available datasets.
+
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/c │
+│ li/jobs.py:2083 in start                                                     │
+│                                                                              │
+│   2080 │   options.apply_defaults()                                          │
+│   2081 │   try:                                                              │
+│   2082 │   │   config = build_job_config(**options.arguments)                │
+│ ❱ 2083 │   │   return _execute_job(                                          │
+│   2084 │   │   │   config,                                                   │
+│   2085 │   │   │   diff_sources=options.arguments["diff_sources"],           │
+│   2086 │   │   │   print_config=options.arguments["print_config"],           │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/c │
+│ li/jobs.py:2437 in _execute_job                                              │
+│                                                                              │
+│   2434 │   # (when --upload is set) so everything stays on one event loop.   │
+│        See                                                                   │
+│   2435 │   # the long comment in `HarborHubUploadPlugin.on_job_end` for why  │
+│        this matters.                                                         │
+│   2436 │   try:                                                              │
+│ ❱ 2437 │   │   job, job_result = run_async(_run_job())                       │
+│   2438 │   except DATASET_RESOLUTION_ERRORS as exc:                          │
+│   2439 │   │   abort_dataset_resolution(console, exc, "No job was started.") │
+│   2440                                                                       │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/c │
+│ li/utils.py:133 in run_async                                                 │
+│                                                                              │
+│   130 │   │   return asyncio.run(                                            │
+│   131 │   │   │   _with_command_cleanup(coro),                               │
+│       loop_factory=asyncio.ProactorEventLoop                                 │
+│   132 │   │   )                                                              │
+│ ❱ 133 │   return asyncio.run(_with_command_cleanup(coro))                    │
+│   134                                                                        │
+│   135                                                                        │
+│   136 def parse_kwargs(kwargs_list: list[str] | None) -> dict[str, Any]:     │
+│                                                                              │
+│ /home/lls/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python │
+│ 3.12/asyncio/runners.py:195 in run                                           │
+│                                                                              │
+│   192 │   │   │   "asyncio.run() cannot be called from a running event       │
+│       loop")                                                                 │
+│   193 │                                                                      │
+│   194 │   with Runner(debug=debug, loop_factory=loop_factory) as runner:     │
+│ ❱ 195 │   │   return runner.run(main)                                        │
+│   196                                                                        │
+│   197                                                                        │
+│   198 def _cancel_all_tasks(loop):                                           │
+│                                                                              │
+│ /home/lls/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python │
+│ 3.12/asyncio/runners.py:118 in run                                           │
+│                                                                              │
+│   115 │   │                                                                  │
+│   116 │   │   self._interrupt_count = 0                                      │
+│   117 │   │   try:                                                           │
+│ ❱ 118 │   │   │   return self._loop.run_until_complete(task)                 │
+│   119 │   │   except exceptions.CancelledError:                              │
+│   120 │   │   │   if self._interrupt_count > 0:                              │
+│   121 │   │   │   │   uncancel = getattr(task, "uncancel", None)             │
+│                                                                              │
+│ /home/lls/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python │
+│ 3.12/asyncio/base_events.py:691 in run_until_complete                        │
+│                                                                              │
+│    688 │   │   if not future.done():                                         │
+│    689 │   │   │   raise RuntimeError('Event loop stopped before Future      │
+│        completed.')                                                          │
+│    690 │   │                                                                 │
+│ ❱  691 │   │   return future.result()                                        │
+│    692 │                                                                     │
+│    693 │   def stop(self):                                                   │
+│    694 │   │   """Stop running the event loop.                               │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/c │
+│ li/utils.py:118 in _with_command_cleanup                                     │
+│                                                                              │
+│   115                                                                        │
+│   116 async def _with_command_cleanup[T](coro: Awaitable[T]) -> T:           │
+│   117 │   async with api_client_scope():                                     │
+│ ❱ 118 │   │   return await with_async_cleanup(coro)                          │
+│   119                                                                        │
+│   120                                                                        │
+│   121 def run_async[T](coro: Awaitable[T]) -> T:                             │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/u │
+│ tils/async_cleanup.py:19 in with_async_cleanup                               │
+│                                                                              │
+│   16 │   async with AsyncExitStack() as stack:                               │
+│   17 │   │   token = _exit_stack.set(stack)                                  │
+│   18 │   │   try:                                                            │
+│ ❱ 19 │   │   │   return await coro                                           │
+│   20 │   │   finally:                                                        │
+│   21 │   │   │   _exit_stack.reset(token)                                    │
+│   22                                                                         │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/c │
+│ li/jobs.py:2367 in _run_job                                                  │
+│                                                                              │
+│   2364 │   │   │   if upload                                                 │
+│   2365 │   │   │   else False                                                │
+│   2366 │   │   )                                                             │
+│ ❱ 2367 │   │   job = await Job.create(config)                                │
+│   2368 │   │   _confirm_host_env_access(                                     │
+│   2369 │   │   │   job,                                                      │
+│   2370 │   │   │   console,                                                  │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/j │
+│ ob.py:184 in create                                                          │
+│                                                                              │
+│    181 │   │   cls._resolve_agent_skills(config)                             │
+│    182 │   │   if not config.source_jobs:                                    │
+│    183 │   │   │   cls._preflight_agents(config, config.agents)              │
+│ ❱  184 │   │   task_configs = await cls._resolve_task_configs(config)        │
+│    185 │   │                                                                 │
+│        EnvironmentFactory.validate_resource_policies(config.environment)     │
+│    186 │   │   transfer_id = str(uuid4())                                    │
+│    187 │   │   metrics, datasets = await cls._resolve_metrics(               │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/j │
+│ ob.py:453 in _resolve_task_configs                                           │
+│                                                                              │
+│    450 │                                                                     │
+│    451 │   @staticmethod                                                     │
+│    452 │   async def _resolve_task_configs(config: JobConfig) ->             │
+│        list[TaskConfig]:                                                     │
+│ ❱  453 │   │   return await JobPlan.resolve_task_configs(config)             │
+│    454 │                                                                     │
+│    455 │   def _init_trial_configs(self):                                    │
+│    456 │   │   if self.config.is_regrade:                                    │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/j │
+│ ob_plan.py:133 in resolve_task_configs                                       │
+│                                                                              │
+│   130 │   │                                                                  │
+│   131 │   │   for dataset in config.datasets:                                │
+│   132 │   │   │   task_configs.extend(                                       │
+│ ❱ 133 │   │   │   │   await dataset.get_task_configs(                        │
+│   134 │   │   │   │   │   disable_verification=config.verifier.disable       │
+│   135 │   │   │   │   )                                                      │
+│   136 │   │   │   )                                                          │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/m │
+│ odels/job/config.py:175 in get_task_configs                                  │
+│                                                                              │
+│   172 │   │   elif self.is_local():                                          │
+│   173 │   │   │   return await                                               │
+│       self._get_local_task_configs(disable_verification)                     │
+│   174 │   │   elif self.is_package():                                        │
+│ ❱ 175 │   │   │   return await self._get_package_task_configs()              │
+│   176 │   │   else:                                                          │
+│   177 │   │   │   return await self._get_registry_task_configs()             │
+│   178                                                                        │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/m │
+│ odels/job/config.py:292 in _get_package_task_configs                         │
+│                                                                              │
+│   289 │   │   │   │   download_dir=self.download_dir,                        │
+│   290 │   │   │   │   source=self.name,                                      │
+│   291 │   │   │   )                                                          │
+│ ❱ 292 │   │   │   for task_id in self._filter_task_ids(metadata.task_ids)    │
+│   293 │   │   │   if isinstance(task_id, PackageTaskId)                      │
+│   294 │   │   ]                                                              │
+│   295                                                                        │
+│                                                                              │
+│ /home/lls/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/m │
+│ odels/job/config.py:140 in _filter_task_ids                                  │
+│                                                                              │
+│   137 │   │   │   ]                                                          │
+│   138 │   │   │   if not filtered_ids:                                       │
+│   139 │   │   │   │   available = sorted(tid.get_name() for tid in task_ids) │
+│ ❱ 140 │   │   │   │   raise ValueError(                                      │
+│   141 │   │   │   │   │   f"No tasks matched the filter(s)                   │
+│       {self.task_names}. "                                                   │
+│   142 │   │   │   │   │   f"There are {len(available)} tasks available in    │
+│       this dataset. "                                                        │
+│   143 │   │   │   │   │   f"Example task names: {available[:5]}"             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ValueError: No tasks matched the filter(s) ['schemelike-metacircular-eval']. 
+There are 89 tasks available in this dataset. Example task names: 
+['terminal-bench/adaptive-rejection-sampler', 'terminal-bench/bn-fit-modify', 
+'terminal-bench/break-filter-js-from-html', 'terminal-bench/build-cython-ext', 
+'terminal-bench/build-pmars']

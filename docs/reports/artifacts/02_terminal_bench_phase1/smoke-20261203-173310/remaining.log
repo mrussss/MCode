@@ -1,0 +1,24 @@
+  4/4 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:18:19 0:00:00
+terminal-bench/terminal-bench-2-1 • oracle
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      4 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     4 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 17m 28s
+Results written to 
+/home/lls/mcode-terminal-bench-2.1/phase1/smoke-20261203-173310/jobs/remaining/r
+esult.json
+Inspect results by running `harbor view 
+/home/lls/mcode-terminal-bench-2.1/phase1/smoke-20261203-173310/jobs`
+Share results by running `harbor upload 
+/home/lls/mcode-terminal-bench-2.1/phase1/smoke-20261203-173310/jobs/remaining`
+

@@ -1,0 +1,17 @@
+2026-12-03T16:19:24+08:00
+/home/lls/.local/bin/harbor
+/home/lls/.local/share/uv/tools/harbor/bin/harbor
+371M	/home/lls/.local/share/uv/tools/harbor
+900K	/home/lls/mcode-terminal-bench-2.1/phase1/tasks
+               total        used        free      shared  buff/cache   available
+Mem:            11Gi       4.4Gi       134Mi        59Mi       7.2Gi       7.1Gi
+Swap:          3.0Gi       0.0Ki       3.0Gi
+MemTotal:       12248700 kB
+MemAvailable:    7397856 kB
+SwapTotal:       3145728 kB
+SwapFree:        3145372 kB
+lls
+
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
+[2026-12-03T08:18:18.421594800Z][com.docker.backend.exe.wslexec][E] c:\windows\system32\wsl.exe -d ubuntu-22.04 -e whoami failed: exit status 0xffffffff (stdout: "由于连接方在一段时间后没有正确答复或连接的主机没有反应，连接尝试失败。 \r\n错误代码: Wsl/Service/0x8007274c\r\n", stderr: "")
+[2026-12-03T08:18:18.422734900Z][com.docker.backend.exe.wslintegration] distro agent Ubuntu-22.04 exited unexpectedly: setup groups

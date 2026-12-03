@@ -1,0 +1,2 @@
+C_free_bytes=48235458560
+C:\Users\Lenovo\AppData\Local\Docker\wsl\disk\docker_data.vhdx bytes=35785801728

@@ -1,0 +1,97 @@
+2026-12-03T16:12:41+08:00
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="22.04"
+VERSION="22.04.5 LTS (Jammy Jellyfish)"
+VERSION_CODENAME=jammy
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=jammy
+Linux LAPTOP-7Q69GP7V 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+
+WSL version
+WSL 版本: 2.7.11.0
+内核版本: 6.18.33.2-2
+WSLg 版本: 1.0.73.2
+MSRDC 版本: 1.2.7214
+Direct3D 版本: 1.611.1-81528511
+DXCore 版本: 10.0.26100.1-240331-1435.ge-release
+Windows: 10.0.26200.9711
+
+WSL distributions
+  NAME              STATE           VERSION
+* Ubuntu-22.04      Running         2
+  docker-desktop    Running         2
+Python 3.15.2
+Python 3.10.12
+Python 3.12.16
+uv 0.13.10 (x86_64-unknown-linux-gnu)
+harbor v0.27.0
+- harbor
+               total        used        free      shared  buff/cache   available
+Mem:            11Gi       4.5Gi       153Mi        43Mi       7.1Gi       7.0Gi
+Swap:          3.0Gi        16Mi       3.0Gi
+Filesystem     Type  Size  Used Avail Use% Mounted on
+/dev/sdf       ext4 1007G  106G  851G  11% /
+C:\            9p    401G  358G   43G  90% /mnt/c
+Client:
+ Version:           29.8.1
+ API version:       1.56
+ Go version:        go1.26.8
+ Git commit:        4a63305
+ Built:             Tue Sep 15 16:24:42 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
+Docker Compose version v5.5.1
+Client:
+ Version:           29.8.1
+ API version:       1.56
+ Go version:        go1.26.8
+ Git commit:        4a63305
+ Built:             Tue Sep 15 16:28:39 2026
+ OS/Arch:           windows/amd64
+ Context:           desktop-linux
+
+Server: Docker Desktop 4.93.0 (240920)
+ Engine:
+  Version:          29.8.1
+  API version:      1.56 (minimum version 1.40)
+  Go version:       go1.26.8
+  Git commit:       464cd50
+  Built:            Tue Sep 15 16:25:38 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.3.5
+  GitCommit:        1294c24a7da8e5a793ed378161673abe94118892
+ runc:
+  Version:          1.5.1
+  GitCommit:        v1.5.1-0-g8f2685a4
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+Name=docker-desktop StorageDriver=overlayfs Root=/var/lib/docker MemTotal=12542668800
+Filesystem                Size      Used Available Use% Mounted on
+/dev/sdd               1006.9G     26.9G    928.7G   3% /mnt/docker-desktop-disk
+[wsl2]
+processors=8
+memory=12GB
+networkingMode=mirrored
+localhostForwarding=true
+autoProxy=true
+EnableIntegrationWithDefaultWslDistro=False
+IntegratedWslDistros=
+C: size=429497774080 free=45599444992
+D: size=592323801088 free=35636703232
+C:\Users\Lenovo\AppData\Local\Docker\wsl\disk\docker_data.vhdx bytes=29030875136
+C:\Users\Lenovo\AppData\Local\Docker\wsl\main\ext4.vhdx bytes=100663296
+vmmemWSL workingSetBytes=5274763264
+200 https://pypi.org/simple/harbor/
+200 https://github.com/
+401 https://registry-1.docker.io/v2/
+200 https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench-2-1
