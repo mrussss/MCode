@@ -12,12 +12,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Thread
-from typing import Any, TextIO
+from typing import Any, TextIO, cast, get_args
 from uuid import uuid4
 
 from pydantic import BaseModel
 
 from my_agent_llm import LLM, Config, Message, MessageContent
+from my_agent_llm.config import ReasoningEffort
 from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
 from mcode.coding.agent import CodingAgent
@@ -78,6 +79,7 @@ class RpcKernel:
         self._coding: CodingAgent | None = None
         self._provider = os.environ.get("MCODE_PROVIDER", "openai")
         self._model = os.environ.get("MCODE_MODEL", "")
+        self._thinking: ReasoningEffort | None = None
         self._harness: Harness | None = None
         self._prompt_task: asyncio.Task[None] | None = None
         self._store = store if store is not None else SessionStore(os.environ.get("MCODE_SESSION_DIR"))
@@ -217,6 +219,7 @@ class RpcKernel:
                 model=self._model,
                 api_key=os.environ.get("MCODE_API_KEY") or os.environ.get(f"{prefix}_API_KEY"),
                 base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
+                reasoning_effort=self._thinking if provider == "deepseek" else None,
                 max_retries=0,
             ))
             if self._coding is None:
@@ -247,6 +250,28 @@ class RpcKernel:
         if type(value) is not int or value <= 0:
             raise ValueError("Context settings must be positive integers")
         return value
+
+    @staticmethod
+    def _parse_thinking(value: Any) -> ReasoningEffort:
+        if not isinstance(value, str):
+            raise ValueError("Thinking level must be off, low, high, or max.")
+        normalized = value.strip().lower()
+        if normalized == "off":
+            normalized = "none"
+        if normalized not in get_args(ReasoningEffort):
+            raise ValueError("Thinking level must be off, low, high, or max.")
+        return cast(ReasoningEffort, normalized)
+
+    def _thinking_level(self) -> ReasoningEffort | None:
+        return (self._thinking or "high") if self._provider == "deepseek" else None
+
+    def _set_thinking(self, value: Any) -> None:
+        if self._provider != "deepseek":
+            raise ValueError("Thinking level is configurable for the DeepSeek provider.")
+        level = self._parse_thinking(value)
+        if level != self._thinking:
+            self._thinking = level
+            self._harness = None
 
     @staticmethod
     def _string(value: Any, field: str, *, optional: bool = False) -> str | None:
@@ -305,6 +330,15 @@ class RpcKernel:
         model = params.get("model", self._model)
         if not isinstance(model, str):
             raise ValueError("Model must be a string")
+        thinking = self._thinking
+        if self._provider == "deepseek":
+            requested_thinking = params.get("thinking")
+            if requested_thinking is None and thinking is None:
+                requested_thinking = os.environ.get("MCODE_THINKING") or None
+            if requested_thinking is not None:
+                thinking = self._parse_thinking(requested_thinking)
+        elif params.get("thinking") is not None:
+            raise ValueError("Thinking level is configurable for the DeepSeek provider.")
         context_window = self._positive_int(params.get("context_window", self._context_window))
         max_output_tokens = self._positive_int(params.get("max_output_tokens", self._max_output_tokens))
         tasks_enabled = params.get("enable_tasks", self._tasks_enabled)
@@ -339,13 +373,17 @@ class RpcKernel:
         if not rebind:
             coding.discover_skills()
         self._workspace, self._coding = workspace, coding
-        if rebind or (model, context_window, max_output_tokens, tasks_enabled) != (
-            self._model, self._context_window, self._max_output_tokens, self._tasks_enabled,
+        if rebind or (model, context_window, max_output_tokens, tasks_enabled, thinking) != (
+            self._model, self._context_window, self._max_output_tokens, self._tasks_enabled, self._thinking,
         ):
             self._harness = None
         self._tasks_enabled = tasks_enabled
         self._model, self._context_window, self._max_output_tokens = model, context_window, max_output_tokens
-        result = {"status": "ok", "workspace": str(workspace.root), "model": model, "mode": mode, **history}
+        self._thinking = thinking
+        result = {
+            "status": "ok", "workspace": str(workspace.root), "model": model, "mode": mode,
+            "provider": self._provider, "thinking_level": self._thinking_level(), **history,
+        }
         if mode == "autonomous" and self._tools is None:
             warning = "Autonomous mode runs Bash with your account permissions and without OS isolation."
             logger.warning("%s", warning)
@@ -505,7 +543,8 @@ class RpcKernel:
             if busy and (method in {
                 "initialize", "session_new", "session_resume", "session_delete", "session_fork",
                 "session_rewind", "model_switch",
-            } or method == "session_branch" and params.keys() & {"branch_id", "target_id", "node_id"}):
+            } or method == "session_branch" and params.keys() & {"branch_id", "target_id", "node_id"}
+                or method == "thinking_set" and "level" in params):
                 raise RunAlreadyActiveError("A run is already active")
             match method:
                 case "initialize":
@@ -542,7 +581,11 @@ class RpcKernel:
                     if provider not in PROVIDER_REGISTRY:
                         raise ValueError("Unknown provider")
                     self._model, self._provider, self._harness = model, provider, None
-                    result = {"model": model, "provider": provider}
+                    result = {"model": model, "provider": provider, "thinking_level": self._thinking_level()}
+                case "thinking_set":
+                    if "level" in params:
+                        self._set_thinking(params["level"])
+                    result = {"thinking_level": self._thinking_level()}
                 case "shutdown":
                     await self._shutdown()
                     result = {}
@@ -550,7 +593,7 @@ class RpcKernel:
                     self._error(request_id, -32601, "MethodNotFound", "Unknown RPC method")
                     return True
         except (ValueError, TypeError) as error:
-            message = str(error) if method == "initialize" else "Check the RPC method parameters."
+            message = str(error) if method in {"initialize", "thinking_set"} else "Check the RPC method parameters."
             self._error(request_id, -32602, "InvalidParameters", message)
             return True
         except Exception as error:

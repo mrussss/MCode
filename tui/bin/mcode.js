@@ -7,6 +7,7 @@ function parseArgs() {
   const options = {
     workspace: process.env.INIT_CWD || process.cwd(),
     model: undefined,
+    thinking: undefined,
     mode: "review",
     continueSession: false,
     resume: undefined,
@@ -30,6 +31,8 @@ function parseArgs() {
       options.pythonExecutable = value(arg, args[++i]);
     } else if (arg === "-m" || arg === "--model") {
       options.model = value(arg, args[++i]);
+    } else if (arg === "--thinking") {
+      options.thinking = value(arg, args[++i]);
     } else if (arg === "--mode") {
       options.mode = value(arg, args[++i]);
       if (!["review", "autonomous"].includes(options.mode)) {
@@ -65,6 +68,7 @@ Options:
   --new-session           强制开启全新会话 (默认)
   -n, --name <title>      启动时直接为该会话命名
   -m, --model <model>     指定模型名称
+  --thinking <level>      DeepSeek 思考等级 off、low、high 或 max
   --no-session            仅在内存中保留本次会话
   -w, --workspace <dir>   指定工作区目录 (默认: 当前目录)
   --mode <mode>           权限模式 review（默认）或 autonomous

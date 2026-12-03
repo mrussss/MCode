@@ -13,6 +13,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommand[] = [
   { name: "branch", description: "列出或切换分支", argumentHint: "[branch_id]" },
   { name: "fork", description: "从历史节点创建并切换分支", argumentHint: "[entry_id]" },
   { name: "model", description: "指定模型", argumentHint: "<model_name>" },
+  { name: "thinking", description: "查看或切换 DeepSeek 思考等级", argumentHint: "[off|low|high|max]" },
   { name: "theme", description: "切换终端配色" },
   { name: "steer", description: "向当前任务注入指令", argumentHint: "<instruction>" },
   { name: "followup", description: "排队追加后续提问", argumentHint: "<instruction>" },
@@ -26,7 +27,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommand[] = [
 type SlashCommandContext = InteractiveMode;
 type SlashCommandHandler = (mode: SlashCommandContext, args: string) => Promise<void> | void;
 
-const MUTATION_COMMANDS = new Set(["clear", "new", "resume", "session", "tree", "branch", "fork", "model", "theme"]);
+const MUTATION_COMMANDS = new Set(["clear", "new", "resume", "session", "tree", "branch", "fork", "model", "thinking", "theme"]);
 
 function handleClear(mode: SlashCommandContext): void {
   mode.chatContainer.clear();
@@ -47,8 +48,23 @@ async function handleModel(mode: SlashCommandContext, args: string): Promise<voi
   if (!args) throw new Error("用法 /model <模型名称>");
   const result = await mode.bridge.switchModel(args);
   mode.currentModelName = result.model;
-  mode.footer.update({ modelName: result.model, providerName: result.provider });
+  mode.footer.update({
+    modelName: result.model,
+    providerName: result.provider,
+    thinkingLevel: result.thinking_level ?? undefined,
+  });
   mode.appendSystemNotice(`已切换模型 · ${result.model}`);
+}
+
+async function handleThinking(mode: SlashCommandContext, args: string): Promise<void> {
+  const { thinking_level } = await mode.bridge.setThinking(args || undefined);
+  if (thinking_level === null) {
+    mode.appendSystemNotice("当前供应商未接入思考等级设置。");
+    return;
+  }
+  mode.footer.update({ thinkingLevel: thinking_level });
+  const label = thinking_level === "none" ? "off" : thinking_level;
+  mode.appendSystemNotice(`${args ? "已切换思考等级" : "当前思考等级"} · ${label}`);
 }
 
 async function handleResume(mode: SlashCommandContext, args: string): Promise<void> {
@@ -139,6 +155,7 @@ const COMMAND_DISPATCH: Record<string, SlashCommandHandler> = {
   clear: handleClear,
   help: handleHelp,
   model: handleModel,
+  thinking: handleThinking,
   session: handleSession,
   resume: handleResume,
   theme: (mode) => mode.showThemeSelector(),

@@ -36,11 +36,14 @@ export interface SessionMessage {
 }
 
 export type CodingPermissionMode = "review" | "autonomous";
+export type ThinkingLevel = "none" | "low" | "high" | "max";
 
 export interface InitializeResult {
   status: string;
   workspace: string;
   model: string;
+  provider?: string;
+  thinking_level?: ThinkingLevel | null;
   mode: CodingPermissionMode;
   permission_warning?: string;
   session_id?: string;

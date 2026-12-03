@@ -27,6 +27,17 @@ class DeepSeekProvider(OpenAIProvider):
             config = config.model_copy(update=updates)
         super().__init__(config, client=client, async_client=async_client)
 
+    def _convert_messages(self, messages: list[Message]) -> list[dict]:
+        result = super()._convert_messages(messages)
+        for message, payload in zip(messages, result, strict=True):
+            if message.role == "assistant":
+                reasoning = (message.metadata or {}).get("reasoning_content")
+                if isinstance(reasoning, str):
+                    payload["reasoning_content"] = reasoning
+                elif "tool_calls" in payload:
+                    payload["reasoning_content"] = ""
+        return result
+
     @staticmethod
     def _extract_reasoning(message) -> str | None:
         """提取 reasoning_content（推理模型思考内容）。"""

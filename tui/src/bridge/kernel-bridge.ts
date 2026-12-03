@@ -2,7 +2,7 @@ import {
   EventTranslator,
   type StandardSessionEvent,
 } from "./event-translator.js";
-import type { SessionMessage } from "../client.js";
+import type { SessionMessage, ThinkingLevel } from "../client.js";
 import type {
   BranchInfo, HistoryEntry, MessageContent, PermissionDecision, PermissionRequestEvent, SessionInfo,
 } from "../protocol.js";
@@ -132,12 +132,16 @@ export class KernelBridge {
   public async switchModel(
     model: string,
     provider?: string,
-  ): Promise<{ model: string; provider: string }> {
+  ): Promise<{ model: string; provider: string; thinking_level?: ThinkingLevel | null }> {
     const params: Record<string, unknown> = { model };
     if (provider !== undefined) {
       params.provider = provider;
     }
     return this.call("model_switch", params);
+  }
+
+  public async setThinking(level?: string): Promise<{ thinking_level: ThinkingLevel | null }> {
+    return this.call("thinking_set", level === undefined ? {} : { level });
   }
 
   public async listSessions(

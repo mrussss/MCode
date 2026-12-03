@@ -53,6 +53,8 @@ class LLM:
             opts.setdefault("temperature", self.config.temperature)
         if self.config.max_tokens is not None:
             opts.setdefault("max_tokens", self.config.max_tokens)
+        if self.config.provider == "deepseek" and self.config.reasoning_effort is not None:
+            opts.setdefault("reasoning_effort", self.config.reasoning_effort)
         return opts
 
     def chat(

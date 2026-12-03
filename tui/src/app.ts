@@ -49,7 +49,11 @@ export class AgentApp {
 
     this.interactiveMode.setWorkspace(result.workspace);
     this.interactiveMode.currentModelName = result.model;
-    this.interactiveMode.footer.update({ modelName: result.model });
+    this.interactiveMode.footer.update({
+      modelName: result.model,
+      providerName: result.provider,
+      thinkingLevel: result.thinking_level ?? undefined,
+    });
     this.interactiveMode.renderSessionHistory({ ...result, messages: result.messages ?? [] });
     if (result.permission_warning) this.interactiveMode.appendSystemNotice(result.permission_warning);
 

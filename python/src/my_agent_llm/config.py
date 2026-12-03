@@ -1,6 +1,10 @@
 """LLM 客户端配置：集中校验、可复用、不可变。"""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
+ReasoningEffort = Literal["none", "low", "high", "max"]
 
 
 class Config(BaseModel):
@@ -14,5 +18,6 @@ class Config(BaseModel):
     timeout: int = Field(default=30, ge=1)
     max_retries: int = Field(default=3, ge=0)
     base_url: str | None = None
+    reasoning_effort: ReasoningEffort | None = None
 
     model_config = ConfigDict(frozen=True)

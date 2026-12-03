@@ -51,7 +51,6 @@ export class FooterComponent extends Container {
     this.data = {
       workspace: process.cwd(),
       modelName: "default",
-      thinkingLevel: "off",
       inputTokens: 0,
       outputTokens: 0,
       totalTokens: 0,
@@ -204,8 +203,8 @@ export class FooterComponent extends Container {
     const prov = this.data.providerName ? `(${this.data.providerName}) ` : "";
     const model = this.data.modelName || "default";
     const thinking =
-      this.data.thinkingLevel && this.data.thinkingLevel !== "off"
-        ? ` • ${this.data.thinkingLevel}`
+      this.data.thinkingLevel
+        ? ` • ${this.data.thinkingLevel === "none" ? "off" : this.data.thinkingLevel}`
         : "";
     const rightSide = `${prov}${model}${thinking}`;
 

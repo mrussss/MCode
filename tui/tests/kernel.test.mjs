@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
+import { AgentApp } from "../dist/app.js";
 import { EventTranslator } from "../dist/bridge/event-translator.js";
 import { KernelBridge } from "../dist/bridge/kernel-bridge.js";
 import { PythonKernelClient } from "../dist/client.js";
@@ -99,6 +100,105 @@ test("InteractiveMode discards abandoned text and sends each approval through th
     { method: "permission_reply", params: { run_id: "run", tool_call_id: "first", decision: "allow" } },
     { method: "permission_reply", params: { run_id: "run", tool_call_id: "second", decision: "deny" } },
   ]);
+});
+
+test("DeepSeek thinking changes reach the API and preserve reasoning through tool calls", { timeout: 15000 }, async (t) => {
+  const requests = [];
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    requests.push(JSON.parse(raw));
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    if (requests.length === 1) {
+      const data = {
+        id: "completion",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: "deepseek-flash",
+        choices: [{
+          index: 0,
+          delta: {
+            reasoning_content: "Find the workspace contents",
+            tool_calls: [{
+              index: 0, id: "list", type: "function",
+              function: { name: "ls", arguments: '{"path":"."}' },
+            }],
+          },
+          finish_reason: "tool_calls",
+        }],
+      };
+      response.write(`data: ${JSON.stringify(data)}\n\n`);
+    } else {
+      sendDelta(response, "done", "stop");
+    }
+    response.end("data: [DONE]\n\n");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const workspace = await mkdtemp(join(tmpdir(), "mcode-thinking-"));
+  const env = {
+    MCODE_PROVIDER: "deepseek",
+    MCODE_THINKING: "low",
+    MCODE_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+    MCODE_API_KEY: "local-test-key",
+    MCODE_USER_SKILLS_DIR: join(workspace, "skills"),
+    NO_PROXY: "127.0.0.1",
+  };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  const app = new AgentApp({
+    model: "deepseek-flash",
+    noSession: true,
+    workspace,
+    terminal: {
+      columns: 100,
+      rows: 30,
+      kittyProtocolActive: false,
+      start() {},
+      stop() {},
+      write() {},
+      showCursor() {},
+      hideCursor() {},
+    },
+  });
+  t.after(async () => {
+    await app.stop();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(workspace, { recursive: true, force: true });
+  });
+
+  await app.start();
+  const mode = app.interactiveMode;
+  assert.match(mode.footer.render(100).join("\n"), /deepseek-flash.*low/);
+  await mode.handleUserInput("List the workspace.");
+  assert.deepEqual(requests.map((request) => request.reasoning_effort), ["low", "low"]);
+  const priorToolCall = requests[1].messages.find((message) => message.tool_calls);
+  assert.equal(priorToolCall.reasoning_content, "Find the workspace contents");
+  assert.equal(requests[1].messages.at(-1).role, "tool");
+
+  await mode.handleSlashCommand("/thinking off");
+  assert.match(mode.footer.render(100).join("\n"), /deepseek-flash.*off/);
+  await mode.handleUserInput("Answer without thinking.");
+  assert.equal(requests.at(-1).reasoning_effort, "none");
+  await assert.rejects(app.bridge.setThinking("invalid"), /off, low, high, or max/);
+  assert.deepEqual(await app.bridge.setThinking(), { thinking_level: "none" });
+
+  await mode.handleSlashCommand("/thinking max");
+  await mode.handleUserInput("Think at maximum effort.");
+  assert.equal(requests.at(-1).reasoning_effort, "max");
+  assert.match(mode.footer.render(100).join("\n"), /deepseek-flash.*max/);
+  await app.bridge.switchModel("test-model", "openai");
+  await assert.rejects(app.bridge.setThinking("high"), /DeepSeek/);
+  assert.deepEqual(await app.bridge.setThinking(), { thinking_level: null });
+  await mode.handleUserInput("Answer using the OpenAI provider.");
+  assert.equal(requests.at(-1).reasoning_effort, undefined);
 });
 
 test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE stream", { timeout: 15000 }, async (t) => {
