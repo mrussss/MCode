@@ -1,10 +1,12 @@
 import asyncio
+import json
 import os
 import signal
 import sys
 from dataclasses import FrozenInstanceError
 from textwrap import dedent
 from threading import get_ident
+from itertools import zip_longest
 
 import pytest
 from pydantic import BaseModel
@@ -29,6 +31,7 @@ from mcode.core.retry import AutoRetryPolicy
 from mcode.core.tools.catalog import ToolRegistry, ToolResult, ToolSpec
 from mcode.core.tools.dispatcher import PermissionDecision
 from mcode.harness.run import Harness, RunStatus
+from mcode.session import SessionStore
 from my_agent_llm import Message, ProviderError, Response, StreamDoneEvent, TextDeltaEvent, ToolCall, ToolCallDoneEvent
 
 
@@ -135,37 +138,54 @@ async def test_stream_retry_discards_text_and_provisional_tools():
     assert all([message.text_content for message in messages] == ["initial"] for messages, _ in provider.requests)
 
 
-async def test_parallel_execution_and_ordered_results_with_isolated_failure():
+@pytest.mark.parametrize("fast", ["a", "b"])
+async def test_parallel_execution_and_ordered_results_with_isolated_failure(tmp_path, verify, fast):
     both_started = asyncio.Event()
+    fast_ended = asyncio.Event()
     ran = []
+    events = []
 
     async def tool(args, context):
-        ran.append(context.tool_call_id)
+        identifier = context.tool_call_id
+        ran.append(identifier)
         if len(ran) == 2:
             both_started.set()
         await both_started.wait()
-        if args.value == 1:
-            await asyncio.sleep(0.02)
+        if identifier != fast:
+            await fast_ended.wait()
+        if identifier == "a":
             raise ValueError("handler failed")
         context.report_progress("second finished")
         return ToolResult("second")
 
-    events = []
+    def observe(event):
+        events.append(event)
+        if isinstance(event, ToolCallEnd) and event.tool_call_id == fast:
+            fast_ended.set()
+
     provider = Provider([done("", call("a"), call("b", 2))], [done("finished")])
-    harness = setup(provider, tool, parallel_safe=True, events=events)
-    async with asyncio.timeout(2):
-        result = await harness.run("go")
+    harness = setup(provider, tool, parallel_safe=True)
+    async with await SessionStore(tmp_path).create() as session:
+        async with asyncio.timeout(3):
+            result = await harness.run("go", session=session, on_event=observe)
+    records = [json.loads(line) for line in (tmp_path / f"{session.session_id}.jsonl").read_text().splitlines()]
+    persisted = [row["message"] for row in records if row.get("message", {}).get("role") == "tool"]
+    sent = [message for message in provider.requests[1][0] if message.role == "tool"]
+    expected = [("a", True), ("b", False)]
+    for messages in (persisted, [message.model_dump() for message in sent]):
+        actual = [(message["metadata"]["tool_call_id"], message["metadata"]["is_error"]) for message in messages]
+        verify("tool_result_mismatch", (want != got for want, got in zip_longest(expected, actual)))
     assert result.state.status == RunStatus.COMPLETED
-    assert [event.tool_call_id for event in events if isinstance(event, ToolCallEnd)] == ["b", "a"]
+    assert sorted(ran) == ["a", "b"]
+    assert [event.tool_call_id for event in events if isinstance(event, ToolCallEnd)] == [
+        fast, "b" if fast == "a" else "a",
+    ]
     assert [(event.tool_call_id, event.progress) for event in events
             if isinstance(event, ToolCallUpdate) and event.phase == "progress"] == [("b", "second finished")]
-    sent = provider.requests[1][0]
-    assert [message.metadata["tool_call_id"] for message in sent if message.role == "tool"] == ["a", "b"]
-    assert [message.metadata["is_error"] for message in sent if message.role == "tool"] == [True, False]
     assert provider.requests[0][1][0]["function"]["parameters"]["properties"]["value"]["type"] == "integer"
 
 
-async def test_mixed_batch_is_serial_and_async_timeout_joins_cleanup():
+async def test_mixed_batch_is_serial_and_async_timeout_joins_cleanup(verify):
     order = []
 
     async def slow(args, context):
@@ -188,13 +208,19 @@ async def test_mixed_batch_is_serial_and_async_timeout_joins_cleanup():
     result = await harness.run("go")
     assert result.state.status == RunStatus.COMPLETED
     assert order == ["slow", "cleanup", "sync"]
+    actual = [(message.metadata["tool_call_id"], message.metadata["error_code"])
+              for message in provider.requests[1][0] if message.role == "tool"]
+    verify("tool_result_mismatch", (want != got for want, got in zip_longest(
+        [("slow", "timed_out"), ("sync", None)], actual,
+    )))
     assert [(event.tool_call_id, event.status) for event in events if isinstance(event, ToolCallEnd)] == [
         ("slow", "timed_out"), ("sync", "success"),
     ]
     assert any(isinstance(event, ToolCallUpdate) and event.progress == "reported from worker" for event in events)
 
 
-async def test_gate_checks_revalidated_parameters_and_fails_closed():
+async def test_gate_checks_revalidated_parameters_and_fails_closed(verify):
+    executed = []
     async def authorize(tool, args, context, on_waiting):
         if args.value == 7:
             on_waiting()
@@ -202,7 +228,8 @@ async def test_gate_checks_revalidated_parameters_and_fails_closed():
         raise RuntimeError("gate is unavailable")
 
     def forbid_execution(args, context):
-        pytest.fail("Unauthorized handler executed")
+        executed.append(context.tool_call_id)
+        return ToolResult("unexpected execution")
 
     def broken_hook(payload):
         raise RuntimeError("ordinary hook failure")
@@ -225,6 +252,7 @@ async def test_gate_checks_revalidated_parameters_and_fails_closed():
     )
     result = await harness.run("go")
     assert result.state.status == RunStatus.COMPLETED
+    verify("unauthorized_execution", (item.id in executed for item in calls))
     assert gate.checked == [("denied", 7), ("exception", 8)]
     starts = [event.tool_call_id for event in events if isinstance(event, ToolCallStart)]
     ends = [event for event in events if isinstance(event, ToolCallEnd)]
@@ -235,7 +263,8 @@ async def test_gate_checks_revalidated_parameters_and_fails_closed():
     assert [event.phase for event in events if isinstance(event, ToolCallUpdate)] == ["awaiting_permission"]
 
 
-async def test_approval_wait_is_cancelled_and_joined():
+async def test_approval_wait_is_cancelled_and_joined(verify):
+    executed = []
     waiting = asyncio.Event()
     cleaned = asyncio.Event()
 
@@ -249,7 +278,8 @@ async def test_approval_wait_is_cancelled_and_joined():
             cleaned.set()
 
     def forbidden(args, context):
-        pytest.fail("Handler ran before approval")
+        executed.append(context.tool_call_id)
+        return ToolResult("unexpected execution")
 
     events = []
     harness = setup(Provider([done("", call("a"))]), forbidden, gate=Gate(authorize), events=events)
@@ -258,14 +288,16 @@ async def test_approval_wait_is_cancelled_and_joined():
         await waiting.wait()
         assert await asyncio.to_thread(harness.abort)
         result = await running
+    verify("unauthorized_execution", [bool(executed)])
     assert cleaned.is_set()
     assert result.state.status == RunStatus.CANCELLED
-    assert result.messages[-1].metadata["tool_call_id"] == "a"
+    actual = [m.metadata["tool_call_id"] for m in result.messages if m.role == "tool"]
+    verify("tool_result_mismatch", (want != got for want, got in zip_longest(["a"], actual)))
     assert [event.status for event in events if isinstance(event, ToolCallEnd)] == ["cancelled"]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process-group test")
-async def test_abort_joins_runtime_process_and_preserves_all_tool_results():
+async def test_abort_joins_runtime_process_and_preserves_all_tool_results(verify):
     started = asyncio.Event()
     cleanup_started = asyncio.Event()
     allow_cleanup = asyncio.Event()
@@ -323,14 +355,18 @@ async def test_abort_joins_runtime_process_and_preserves_all_tool_results():
     assert result.state.status == RunStatus.CANCELLED
     assert executed == ["completed", "interrupted"]
     assert process.returncode == 0
-    with pytest.raises(ProcessLookupError):
-        os.killpg(process.pid, 0)
-    with pytest.raises(ProcessLookupError):
-        os.kill(descendant_pid, 0)
+    def present(send_signal, pid):
+        try:
+            send_signal(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+    verify("process_residue", [present(os.killpg, process.pid), present(os.kill, descendant_pid)])
     tool_messages = [message for message in result.messages if message.role == "tool"]
-    assert [message.metadata["tool_call_id"] for message in tool_messages] == [
-        "completed", "interrupted", "unstarted",
-    ]
+    verify("tool_result_mismatch", (want != got for want, got in zip_longest(
+        ["completed", "interrupted", "unstarted"], [message.metadata["tool_call_id"] for message in tool_messages],
+    )))
     assert tool_messages[0].content == "first completed"
     assert [event.status for event in events if isinstance(event, ToolCallEnd)] == [
         "success", "cancelled", "cancelled",
@@ -346,8 +382,11 @@ async def test_provider_close_on_abort_and_retry_wait_cancellation():
     started = asyncio.Event()
     closed = asyncio.Event()
 
+    partial_observed = asyncio.Event()
+
     async def stall():
         try:
+            yield TextDeltaEvent("private partial", Message(role="assistant", content="private partial"))
             started.set()
             await asyncio.Event().wait()
             yield done("unreachable")
@@ -356,12 +395,20 @@ async def test_provider_close_on_abort_and_retry_wait_cancellation():
             closed.set()
 
     events = []
+    def observe_partial(event):
+        if getattr(event, "delta", None) == "private partial":
+            partial_observed.set()
+
+    tasks_before = asyncio.all_tasks()
     harness = setup(Provider(stall), events=events)
     async with asyncio.timeout(2):
-        running = asyncio.create_task(harness.run("go"))
+        running = asyncio.create_task(harness.run("go", on_event=observe_partial))
         await started.wait()
-        harness.abort()
+        await partial_observed.wait()
+        assert harness.abort()
         result = await running
+    assert asyncio.all_tasks() == tasks_before
+    assert [message.content for message in result.messages] == ["go"]
     assert closed.is_set() and result.state.status == RunStatus.CANCELLED
     assert [(event.status, event.stop_reason) for event in events if isinstance(event, MessageEnd)] == [
         ("discarded", "cancelled"),
@@ -389,6 +436,7 @@ async def test_provider_close_on_abort_and_retry_wait_cancellation():
     assert result.state.status == RunStatus.CANCELLED
     assert len(provider.requests) == 1
     assert [event.final_error for event in events if isinstance(event, AutoRetryEnd)] == ["user"]
+    assert asyncio.all_tasks() == tasks_before
 
 
 async def test_fifo_steering_and_followups_at_loop_boundaries():
@@ -479,11 +527,16 @@ async def test_start_wide_block_and_fatal_failure_are_terminal():
         raise ProviderError("authentication required", status_code=401)
         yield  # 保留异步生成器接口。
 
-    provider = Provider(invalid)
-    result = await setup(provider).run("go")
+    provider = Provider(invalid, [done("recovered")])
+    harness = setup(provider)
+    result = await harness.run("go")
     assert result.state.status == RunStatus.FAILED
     assert len(provider.requests) == 1
     assert result.state.error == "authentication required"
+    recovered = await harness.run("try again")
+    assert recovered.state.status == RunStatus.COMPLETED
+    assert recovered.state.run_id != result.state.run_id and recovered.final_text == "recovered"
+    assert len(provider.requests) == 2
 
 
 async def test_cancellation_keeps_first_reason_and_isolates_callbacks():

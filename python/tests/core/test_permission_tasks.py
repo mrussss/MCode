@@ -103,13 +103,15 @@ def test_parallel_approvals_are_bound_to_run_and_call(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("failure", ["timeout", "channel"])
-def test_approval_failure_closes_without_executing(tmp_path, monkeypatch, failure):
+def test_approval_failure_closes_without_executing(tmp_path, monkeypatch, failure, verify):
+    executed = []
     async def exercise():
         class Args(BaseModel):
             pass
 
         async def forbidden(args, context):
-            pytest.fail("Tool ran without explicit approval")
+            executed.append(context.tool_call_id)
+            return ToolResult("unexpected execution")
 
         tools = ToolRegistry()
         tools.register(ToolSpec("sample", "Sample", Args, forbidden))
@@ -134,6 +136,7 @@ def test_approval_failure_closes_without_executing(tmp_path, monkeypatch, failur
         await client.call("prompt", text="execute")
         await asyncio.wait_for(kernel._prompt_task, 2)
         result = provider.requests[-1][-1]
+        verify("unauthorized_execution", [bool(executed)])
         assert result.metadata["error_code"] == "rejected"
         assert not kernel._approvals
         await client.call("shutdown")

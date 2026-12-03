@@ -239,7 +239,7 @@ def alive(pid):
 
 
 @pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="checks Linux process state")
-def test_bash_timeout_progress_exit_and_group_cleanup(runtime):
+def test_bash_timeout_progress_exit_and_group_cleanup(runtime, verify):
     project, _, run = runtime
 
     async def exercise():
@@ -254,11 +254,11 @@ def test_bash_timeout_progress_exit_and_group_cleanup(runtime):
         assert "END" in result.content and "truncated" in result.content and len(result.content) < 15_000
         separate = "sleep 120 & printf '%s' $! > child.pid"
         assert not (await run("bash", command=separate)).is_error
-        assert not alive(int((project / "child.pid").read_text()))
+        verify("process_residue", [alive(int((project / "child.pid").read_text()))])
         began = monotonic()
         result = await run("bash", command=separate + "; wait", timeout=1)
         assert result.error_code == "timed_out" and monotonic() - began < 3
-        assert not alive(int((project / "child.pid").read_text()))
+        verify("process_residue", [alive(int((project / "child.pid").read_text()))])
         assert (await run("bash", command="rm -rf /")).error_code == "rejected"
 
     asyncio.run(exercise())

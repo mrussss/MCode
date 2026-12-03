@@ -98,7 +98,7 @@ def test_default_rpc_completes_failed_check_and_repair(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="checks Linux process state")
-def test_background_jobs_survive_completion_and_are_reaped_on_abort_rebind_and_shutdown(tmp_path, monkeypatch):
+def test_background_jobs_survive_completion_and_are_reaped_on_abort_rebind_and_shutdown(tmp_path, monkeypatch, verify):
     second_workspace = tmp_path / "second"
     second_workspace.mkdir()
 
@@ -151,10 +151,12 @@ def test_background_jobs_survive_completion_and_are_reaped_on_abort_rebind_and_s
                 assert await client.call("abort") == {"aborted": True}
                 await kernel._prompt_task
                 assert runner.status(first_job)["status"] == "running" and alive(first_pid)
-                assert runner.status(second_job)["status"] == "cancelled" and not alive(second_pid)
+                verify("process_residue", [alive(second_pid)])
+                assert runner.status(second_job)["status"] == "cancelled"
 
                 await client.call("initialize", workspace=str(second_workspace))
-                assert runner.status(first_job)["status"] == "cancelled" and not alive(first_pid)
+                verify("process_residue", [alive(first_pid)])
+                assert runner.status(first_job)["status"] == "cancelled"
                 assert kernel._coding.background.status(first_job) is None
                 await client.call("prompt", text="Start the final job.")
                 await approve(client, 3, "bash")
@@ -162,7 +164,7 @@ def test_background_jobs_survive_completion_and_are_reaped_on_abort_rebind_and_s
                 third_pid = await pid(second_workspace / "third.pid")
                 assert alive(third_pid)
                 await client.call("shutdown")
-                assert not alive(third_pid)
+                verify("process_residue", [alive(third_pid)])
         finally:
             await kernel._shutdown()
 

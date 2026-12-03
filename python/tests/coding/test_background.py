@@ -23,7 +23,7 @@ async def wait_for_result(runner, job_id):
 @pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="checks Linux process state")
 @pytest.mark.parametrize("exit_code", [0, 7])
 @pytest.mark.parametrize("cancel_during_exit", [False, True])
-def test_background_reaps_children_without_changing_leader_exit(tmp_path, monkeypatch, exit_code, cancel_during_exit):
+def test_background_reaps_children_without_changing_leader_exit(tmp_path, monkeypatch, exit_code, cancel_during_exit, verify):
     async def exercise():
         runner = BackgroundRunner()
         closing = asyncio.Event()
@@ -63,7 +63,7 @@ def test_background_reaps_children_without_changing_leader_exit(tmp_path, monkey
                 assert result["status"] == ("completed" if exit_code == 0 else "failed")
                 assert result["exit_code"] == exit_code
                 assert (result["stdout"], result["stderr"]) == ("out", "err")
-                assert not alive(child)
+                verify("process_residue", [alive(child)])
         finally:
             release.touch()
             await runner.close()

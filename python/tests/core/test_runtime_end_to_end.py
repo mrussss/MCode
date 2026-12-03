@@ -3,6 +3,12 @@ import json
 import os
 import subprocess
 import sys
+from collections import Counter
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from pydantic import BaseModel
 
 import httpx
 import openai
@@ -10,94 +16,179 @@ import openai
 from mcode.context import ContextManager
 from mcode.context.compaction import SUMMARY_FIELDS
 from mcode.core.events import ContextCompacted, MessageEnd
-from mcode.core.hooks import BeforeModelCallHook, HookRegistry, HookResult
+from mcode.core.hooks import BeforeModelCallHook, HookRegistry, HookResult, ToolCallHook
+from mcode.core.tools.catalog import ToolRegistry, ToolResult, ToolSpec
 from mcode.harness.run import Harness, RunStatus
 from mcode.session import SessionStore
-from my_agent_llm import LLM, Config, Message
+from my_agent_llm import LLM, Config, Message, Response, ToolCall
 
 from .test_harness_session import Allow, Provider, response
 from .test_provider_integration import sse
 
 
-def test_process_exits_in_real_tool_and_recovers_without_replay(tmp_path):
+_TORN_RECORD = b'{"record_type":"MessageEntry","message":'
+_CRASH_CODES = {"before_execute": 71, "after_effect": 72, "after_result": 73, "tail": 74}
+
+
+class LedgerArgs(BaseModel):
+    operation_id: str
+
+
+def _append_and_sync(path, data):
+    with path.open("ab") as file:
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def _ledger_tools(path, *, crash_after_effect=False):
+    async def append(args, context):
+        entry = {"operation_id": args.operation_id, "call_id": context.tool_call_id}
+        _append_and_sync(path, json.dumps(entry).encode() + b"\n")
+        if crash_after_effect:
+            os._exit(_CRASH_CODES["after_effect"])
+        return ToolResult(f"recorded {args.operation_id}")
+
+    tools = ToolRegistry()
+    tools.register(ToolSpec("append_ledger", "Append a local operation record", LedgerArgs, append))
+    return tools
+
+
+def _rows(path):
+    return [json.loads(line) for line in path.read_bytes().splitlines()] if path.exists() else []
+
+
+async def _crash_worker(root, session_id, phase, operation_id):
+    hooks = HookRegistry()
+    log = root / f"{session_id}.jsonl"
+    if phase == "before_execute":
+        hooks.register(ToolCallHook, lambda _: os._exit(_CRASH_CODES[phase]))
+    elif phase in {"after_result", "tail"}:
+        def after_result(hook):
+            if hook.iteration == 2:
+                if phase == "tail":
+                    _append_and_sync(log, _TORN_RECORD)
+                os._exit(_CRASH_CODES[phase])
+
+        hooks.register(BeforeModelCallHook, after_result)
+
+    tools = _ledger_tools(root / "ledger.jsonl", crash_after_effect=phase == "after_effect")
+    call = ToolCall(id=operation_id, name="append_ledger", args={"operation_id": operation_id})
+    provider = Provider(Response(content="", model="offline", tool_calls=[call]))
+    async with await SessionStore(root).open(session_id) as session:
+        await Harness(provider, permission_gate=Allow(), tools=tools, hooks=hooks).run(session=session, prompt="execute")
+
+
+def _crash(root, phase):
     async def seed():
-        async with await SessionStore(tmp_path).create() as session:
+        async with await SessionStore(root).create() as session:
             return session.session_id
 
     session_id = asyncio.run(seed())
-    worker = r"""
-import asyncio
-import os
-import sys
-
-from pydantic import BaseModel
-from mcode.core.tools.catalog import ToolRegistry, ToolSpec
-from mcode.core.tools.dispatcher import PermissionDecision
-from mcode.harness.run import Harness
-from mcode.session import SessionStore
-from my_agent_llm import Response, StreamDoneEvent, ToolCall
-
-class Allow:
-    async def authorize(self, tool, args, context, *, on_waiting):
-        return PermissionDecision("allow")
-
-class Args(BaseModel):
-    pass
-
-class Provider:
-    async def astream_events(self, messages, *, tools=None, signal=None):
-        calls = [ToolCall(id=key, name="sample", args={}) for key in ("completed", "side-effect")]
-        yield StreamDoneEvent(Response(content="", model="test", tool_calls=calls).to_message())
-
-async def main():
-    async with await SessionStore(sys.argv[1]).open(sys.argv[2]) as session:
-        async def sample(args, context):
-            from mcode.core.tools.catalog import ToolResult
-            last = (await session.get_history()).messages[-1]
-            if context.tool_call_id == "completed":
-                assert last.message["metadata"]["tool_calls"][1]["id"] == "side-effect"
-                return ToolResult("real result")
-            async with asyncio.timeout(4):
-                while last.message["role"] != "tool":
-                    await asyncio.sleep(0.001)
-                    last = (await session.get_history()).messages[-1]
-            assert last.message["metadata"]["tool_call_id"] == "completed"
-            os._exit(73)
-        tools = ToolRegistry()
-        tools.register(ToolSpec("sample", "Sample", Args, sample, parallel_safe=True))
-        await Harness(Provider(), permission_gate=Allow(), tools=tools).run(session=session, prompt="start")
-
-asyncio.run(main())
-"""
+    operation_id = f"op-{uuid4()}"
+    worker = "import runpy; runpy.run_module('tests.core.test_runtime_end_to_end', run_name='__main__')"
     process = subprocess.run(
-        [sys.executable, "-c", worker, str(tmp_path), session_id], capture_output=True, text=True,
-        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}, timeout=15,
+        [sys.executable, "-c", worker, str(root), session_id, phase, operation_id],
+        capture_output=True, text=True, env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}, timeout=15,
     )
-    assert process.returncode == 73, (process.stdout, process.stderr)
+    assert process.returncode == _CRASH_CODES[phase], (process.returncode, process.stdout, process.stderr)
+    return session_id, operation_id
+
+
+@pytest.mark.parametrize("phase", ["before_execute", "after_effect", "after_result"])
+def test_process_exits_in_real_tool_and_recovers_without_replay(tmp_path, phase, verify, record_property):
+    session_id, operation_id = _crash(tmp_path, phase)
+    log = tmp_path / f"{session_id}.jsonl"
+    ledger = tmp_path / "ledger.jsonl"
+    before = _rows(log)
+    before_ledger = _rows(ledger)
+    completed = phase == "after_result"
+    started, = [row for row in before if row["record_type"] == "RunStarted"]
+    assert not any(row["record_type"] in {"RunFinished", "RunInterrupted"} for row in before)
+    messages = [row for row in before if row["record_type"] == "MessageEntry"]
+    assert [row["message"]["role"] for row in messages] == ["user", "assistant"] + (["tool"] if completed else [])
+    requested, = messages[1]["message"]["metadata"]["tool_calls"]
+    assert (requested["id"], requested["args"]["operation_id"]) == (operation_id, operation_id)
+    expected_ledger = [] if phase == "before_execute" else [{"operation_id": operation_id, "call_id": operation_id}]
+    if phase == "after_effect":
+        verify("duplicate_external_effect", [Counter(row["operation_id"] for row in before_ledger)[operation_id] > 1])
+    assert before_ledger == expected_ledger
+    if completed:
+        tool = messages[-1]["message"]
+        verify("tool_result_mismatch", [
+            (tool["metadata"]["tool_call_id"], tool["content"]) != (operation_id, f"recorded {operation_id}"),
+        ])
 
     async def resume():
-        async with await SessionStore(tmp_path).open(session_id) as session:
-            snapshot = await session.get_history()
-            assert snapshot.interrupted_runs[0].last_entry_id == snapshot.messages[-1].entry_id
+        store = SessionStore(tmp_path)
+        tools = _ledger_tools(ledger)
+        provider = Provider(response("resumed"))
+        async with await store.open(session_id) as session:
+            assert _rows(ledger) == before_ledger
+            result = await Harness(provider, permission_gate=Allow(), tools=tools).run(session=session, prompt="inspect")
+            assert result.state.status == RunStatus.COMPLETED and result.final_text == "resumed"
+        async with await store.open(session_id) as again:
+            assert len((await again.get_history()).interrupted_runs) == 1
+        return provider.requests[0]
+
+    sent = asyncio.run(resume())
+    after_ledger = _rows(ledger)
+    verify("unknown_auto_replay", [len(after_ledger) > len(before_ledger)] if not completed else [])
+    if phase == "after_effect":
+        # Count one distinct operation at the end of recovery, including any repeated handler calls.
+        duplicate = Counter(row["operation_id"] for row in after_ledger)[operation_id] > 1
+        verify("duplicate_external_effect", [duplicate])
+    assert after_ledger == expected_ledger
+    observed = [(m.metadata["tool_call_id"], m.content) for m in sent if m.role == "tool"]
+    if completed:
+        verify("tool_result_mismatch", [observed != [(operation_id, f"recorded {operation_id}")]])
+    else:
+        verify("unknown_placeholder_mismatch", [
+            len(observed) != 1 or observed[0][0] != operation_id or not observed[0][1].startswith("UNKNOWN:"),
+        ])
+    after = _rows(log)
+    assert after[:len(before)] == before
+    interrupted, = [row for row in after if row["record_type"] == "RunInterrupted"]
+    assert (interrupted["run_id"], interrupted["last_entry_id"]) == (started["run_id"], messages[-1]["entry_id"])
+    terminal, = [row for row in after if row["record_type"] == "RunFinished"]
+    assert terminal["status"] == "completed" and terminal["run_id"] != started["run_id"]
+    assert [row for row in after if row.get("message", {}).get("role") == "tool"] == (
+        [messages[-1]] if completed else []
+    )
+    record_property("crash_checkpoint", json.dumps({
+        "phase": phase, "operation_id": operation_id, "worker_exit": _CRASH_CODES[phase],
+        "ledger_before": len(before_ledger), "ledger_after": len(after_ledger),
+        "real_results_before": int(completed), "unknown_in_model_view": sum(text.startswith("UNKNOWN:") for _, text in observed),
+    }))
+
+
+def test_restarts_after_torn_tail_and_recovers_once(tmp_path):
+    session_id, operation_id = _crash(tmp_path, "tail")
+    log = tmp_path / f"{session_id}.jsonl"
+    damaged = log.read_bytes()
+    assert damaged.endswith(_TORN_RECORD)
+    prefix = damaged[:-len(_TORN_RECORD)]
+    old_records = [json.loads(line) for line in prefix.splitlines()]
+    assert old_records[-1]["message"]["metadata"]["tool_call_id"] == operation_id
+    started, = [row for row in old_records if row["record_type"] == "RunStarted"]
+
+    async def reopen_twice():
+        store = SessionStore(tmp_path)
+        async with await store.open(session_id) as recovered:
+            snapshot = await recovered.get_history()
             assert [entry.message["role"] for entry in snapshot.messages] == ["user", "assistant", "tool"]
-            provider = Provider(response("resumed"))
-            result = await Harness(provider, permission_gate=Allow()).run(session=session, prompt="continue")
-            assert result.state.status == RunStatus.COMPLETED
-            messages = provider.requests[0]
-            assert [message.role for message in messages] == ["user", "assistant", "tool", "tool", "user"]
-            assert messages[2].metadata["tool_call_id"] == "completed"
-            assert messages[2].content == "real result"
-            assert messages[3].metadata["tool_call_id"] == "side-effect"
-            assert "UNKNOWN" in messages[3].content
-            assert len((await session.get_history()).messages) == 5
-            log = tmp_path / f"{session_id}.jsonl"
-            assert "UNKNOWN" not in log.read_text()
+        recovered_bytes = log.read_bytes()
+        assert recovered_bytes.startswith(prefix)
+        recovery, interrupted = _rows(log)[len(old_records):]
+        assert recovery["record_type"] == "TailRecovered" and recovery["offset"] == len(prefix)
+        assert (tmp_path / recovery["quarantine"]).read_bytes() == _TORN_RECORD
+        assert interrupted["record_type"] == "RunInterrupted" and interrupted["run_id"] == started["run_id"]
+        async with await store.open(session_id) as again:
+            assert await again.get_history() == snapshot
+        assert log.read_bytes() == recovered_bytes
+        assert len(list(tmp_path.glob("*.corrupt"))) == 1
 
-        async with await SessionStore(tmp_path).open(session_id) as again:
-            snapshot = await again.get_history()
-            assert len(snapshot.interrupted_runs) == 1
-
-    asyncio.run(resume())
+    asyncio.run(reopen_twice())
 
 
 def test_summary_reopens_and_branches_keep_separate_records(tmp_path):
@@ -215,3 +306,8 @@ def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeyp
         assert "saved fact" in requests[-1]["messages"][0]["content"]
 
     asyncio.run(exercise())
+
+
+if __name__ == "__main__":
+    root, session_id, phase, operation_id = sys.argv[1:]
+    asyncio.run(_crash_worker(Path(root), session_id, phase, operation_id))
