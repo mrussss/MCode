@@ -102,10 +102,13 @@ class RpcKernel:
             decision = self._permission_policy(tool, args)
         elif self._tasks_enabled and self._session is not None and tool.name == "todo" and tool.input_model is TaskInput:
             assert isinstance(args, TaskInput)
-            decision = (
-                PermissionDecision("allow") if args.action == "list"
-                else PermissionPrompt(f"Task list operation: {args.action}", str(args.id) if args.id else None)
-            )
+            if self._permission_policy is not None:
+                decision = self._permission_policy(tool, args)
+            else:
+                decision = (
+                    PermissionDecision("allow") if args.action == "list"
+                    else PermissionPrompt(f"Task list operation: {args.action}", str(args.id) if args.id else None)
+                )
         elif self._tools is None and self._coding is not None:
             decision = self._coding.policy.authorize(tool, args, context, self._permission_policy)
         else:

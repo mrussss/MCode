@@ -171,7 +171,7 @@ def test_opt_in_todo_is_persistent_and_session_scoped(tmp_path, monkeypatch):
 
         await client.call("session_resume", session_id=initial["session_id"])
         await client.call("prompt", text="list")
-        await kernel._prompt_task
+        await asyncio.wait_for(kernel._prompt_task, 2)
         assert json.loads(provider.requests[-1][-1].content) == saved
         await client.call("session_new")
         await client.call("prompt", text="list")
@@ -180,6 +180,68 @@ def test_opt_in_todo_is_persistent_and_session_scoped(tmp_path, monkeypatch):
         await client.call("session_delete", session_id=initial["session_id"])
         assert not store.task_path(initial["session_id"]).exists()
         await client.call("shutdown")
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(("action", "outcome", "reply"), [
+    ("list", "deny", None),
+    ("create", "deny", None),
+    ("create", "allow", None),
+    ("create", "prompt", "allow"),
+    ("create", "prompt", "deny"),
+])
+def test_custom_todo_policy_takes_precedence_with_default_tools(tmp_path, monkeypatch, action, outcome, reply):
+    async def exercise():
+        args = {"action": action}
+        if action == "create":
+            args["title"] = "Review changes"
+        call = ToolCall(id="custom-todo", name="todo", args=args)
+        provider = Provider(Response(content="", model="fake", tool_calls=[call]), response("done"))
+        monkeypatch.setattr(rpc, "LLM", lambda config: provider)
+        seen = []
+
+        def policy(tool, validated):
+            assert tool.name == "todo" and isinstance(validated, TaskInput)
+            seen.append(validated.action)
+            if outcome == "prompt":
+                return rpc.PermissionPrompt("Host approval", "Task list")
+            return rpc.PermissionDecision(outcome, "Host denied task operation" if outcome == "deny" else None)
+
+        output = StringIO()
+        store = SessionStore(tmp_path)
+        kernel = rpc.RpcKernel(output, store=store, permission_policy=policy)
+        client = RpcClient(kernel, output)
+        try:
+            initial = await client.call("initialize", model="test", enable_tasks=True)
+            path = store.task_path(initial["session_id"])
+            await client.call("prompt", text=f"Run todo {action}")
+            if reply is not None:
+                request, = await client.requests(1)
+                assert request["tool_name"] == "todo" and request["tool_call_id"] == call.id
+                assert (request["summary"], request["target"]) == ("Host approval", "Task list")
+                assert not path.exists()
+                assert await client.call(
+                    "permission_reply", run_id=request["run_id"], tool_call_id=call.id, decision=reply,
+                ) == {"accepted": True}
+            await asyncio.wait_for(kernel._prompt_task, 2)
+            assert seen == [action]
+            requests = [
+                row for row in client.records() if row.get("params", {}).get("type") == "permission_requested"
+            ]
+            assert len(requests) == (1 if reply is not None else 0)
+            result = provider.requests[-1][-1]
+            if outcome == "allow" or reply == "allow":
+                assert result.metadata["is_error"] is False
+                [task] = json.loads(result.content)
+                assert task["title"] == args["title"] and path.exists()
+            else:
+                assert result.metadata["error_code"] == "rejected"
+                if outcome == "deny":
+                    assert result.content == "Host denied task operation"
+                assert not path.exists()
+        finally:
+            await client.call("shutdown")
 
     asyncio.run(exercise())
 
