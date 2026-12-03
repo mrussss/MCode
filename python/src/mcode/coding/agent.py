@@ -55,7 +55,8 @@ class CodingAgent:
             ToolSpec("search", "Search text in a file or directory.", SearchArgs,
                      partial(search_files, policy=self.policy), timeout_s=SEARCH_TIMEOUT, parallel_safe=True),
             ToolSpec("bash", "Run Bash in the workspace. Set run_in_background for a long-running process and "
-                     "save the job ID for background_status or background_kill. Timeout applies to foreground only.",
+                     "save the job ID for background_status or background_kill. Keep children in Bash's process group "
+                     "and wait for them if using & internally. Timeout applies to foreground only.",
                      BashArgs, partial(run_bash, workspace=self.workspace, background=self.background),
                      timeout_s=BASH_SECONDS),
             ToolSpec("background_status", "Get job status, exit code and recent stdout and stderr by job ID.",

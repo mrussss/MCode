@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import signal
 from dataclasses import dataclass, field
 from typing import Literal
 from uuid import uuid4
@@ -54,13 +55,7 @@ class BackgroundRunner:
             job = BackgroundJob(f"bg_{uuid4().hex}", token)
             self._jobs[job.id] = job
             job.task = asyncio.create_task(self._monitor(job, process))
-            token.add_callback(lambda: self._cancel_owned(job, token))
             return job.id
-
-    @staticmethod
-    def _cancel_owned(job: BackgroundJob, token: CancellationToken) -> None:
-        if job.owner is token:
-            job.stop_requested = True
 
     async def _monitor(self, job: BackgroundJob, process: asyncio.subprocess.Process) -> None:
         readers = (
@@ -70,23 +65,24 @@ class BackgroundRunner:
         try:
             # Process.wait() may wait for pipes inherited by descendants after Bash exits.
             while process.returncode is None and not job.stop_requested:
+                if job.owner is not None and job.owner.is_cancelled():
+                    break
                 await asyncio.sleep(0.02)
         finally:
-            interrupted = process.returncode is None
+            stopping = process.returncode is None
             try:
                 await close_process(process, readers)
-                if interrupted:
-                    job.status = "cancelled"
-                else:
-                    job.status = "completed" if process.returncode == 0 else "failed"
-            except asyncio.CancelledError:
-                job.status = "cancelled"
-                raise
             except Exception:
                 job.status = "failed"
                 logger.exception("Failed to reap background job %s", job.id)
             finally:
                 job.exit_code = process.returncode
+                if job.status == "running":
+                    # A natural exit can win before cleanup sends a signal.
+                    if stopping and job.exit_code in (-signal.SIGTERM, -signal.SIGKILL):
+                        job.status = "cancelled"
+                    else:
+                        job.status = "completed" if job.exit_code == 0 else "failed"
                 job.owner = None
                 job.task = None
 
@@ -110,6 +106,7 @@ class BackgroundRunner:
                 continue
             # Follow-ups share the same token. Disarm jobs when their own run ends.
             if job.owner.is_cancelled() and job.task is not None:
+                job.stop_requested = True
                 cancelled.append(asyncio.shield(job.task))
             job.owner = None
         if cancelled:
