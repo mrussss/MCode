@@ -1,3 +1,5 @@
+export * from "./app.js";
+export { InteractiveMode, type InteractiveModeOptions } from "./interactive/interactive-mode.js";
 export * from "./bridge/event-translator.js";
 export * from "./bridge/kernel-bridge.js";
 export * from "./client.js";

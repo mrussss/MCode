@@ -9,6 +9,7 @@ import type {
 
 export interface SessionHistory extends RpcResponseData {
   session_id?: string;
+  session_name?: string;
   session?: SessionInfo;
   branch?: BranchInfo;
   messages: SessionMessage[];
@@ -128,21 +129,15 @@ export class KernelBridge {
     return this.call<RpcResponseData>("clear_queue", {});
   }
 
-  public async listModels(
-    options: Record<string, unknown> = {},
-  ): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("models_list", options);
-  }
-
   public async switchModel(
     model: string,
     provider?: string,
-  ): Promise<RpcResponseData> {
+  ): Promise<{ model: string; provider: string }> {
     const params: Record<string, unknown> = { model };
     if (provider !== undefined) {
       params.provider = provider;
     }
-    return this.call<RpcResponseData>("model_switch", params);
+    return this.call("model_switch", params);
   }
 
   public async listSessions(
@@ -177,8 +172,8 @@ export class KernelBridge {
     return this.call("session_tree", {});
   }
 
-  public async getSessionStats(): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("session_stats", {});
+  public async getSessionStats(): Promise<{ messages: number; entries: number; compactions: number }> {
+    return this.call("session_stats");
   }
 
   public async listBranches(): Promise<{ active_branch_id: string; branches: BranchInfo[] }> {
@@ -199,29 +194,6 @@ export class KernelBridge {
 
   public async branchSession(nodeId: string): Promise<SessionHistory> {
     return this.rewindSession(nodeId);
-  }
-
-  public async setThinking(level: string): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("thinking_set", { level });
-  }
-
-  public async login(provider: string, key: string): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("login", { provider, key });
-  }
-
-  public async logout(provider: string): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("auth_logout", { provider });
-  }
-
-  public async getSettings(): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("settings_get", {});
-  }
-
-  public async setSetting(
-    key: string,
-    value: unknown,
-  ): Promise<RpcResponseData> {
-    return this.call<RpcResponseData>("settings_set", { key, value });
   }
 
   public subscribe(

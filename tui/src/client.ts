@@ -157,11 +157,7 @@ export class PythonKernelClient extends EventEmitter {
         reject(
           new Error(
             `无法启动 Python 内核 (${cmd}): ${err.message}。\n` +
-              `MCode 需要 Node.js TUI 与 Python 3.15 内核。\n` +
-              `请安装推荐的 Python 极速环境管理工具 uv（安装后全自动自愈配置）：\n` +
-              `  macOS / Linux: curl -LsSf https://astral.sh/uv/install.sh | sh\n` +
-              `  Windows: powershell -c "irm https://astral.sh/uv/install.ps1 | iex"\n` +
-              `安装 uv 后重新运行 my-pi-agent 即可自动运行！`,
+              `请确认 uv 可用，或使用已安装 MCode 依赖的 Python 3.15 解释器。`,
           ),
         );
       }
@@ -197,52 +193,45 @@ export class PythonKernelClient extends EventEmitter {
     args: string[];
   } {
     const rpcArgs = ["-m", "mcode.harness.rpc"];
+    const pythonPath = [path.join(pythonProject, "src"), process.env.PYTHONPATH]
+      .filter(Boolean).join(path.delimiter);
+    const probe = (cmd: string): string | undefined => {
+      const result = spawnSync(cmd, ["-c", [
+        "import sys",
+        "if sys.version_info[:2] != (3, 15) or sys.version_info.releaselevel != 'final':",
+        "    sys.exit(f'需要 Python 3.15，当前为 {sys.version.split()[0]}')",
+        "import mcode.harness.rpc",
+      ].join("\n")], {
+        cwd: pythonProject,
+        env: { ...process.env, PYTHONPATH: pythonPath, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+        encoding: "utf-8",
+        timeout: 10_000,
+      });
+      if (result.status === 0) return undefined;
+      return result.error?.message || result.stderr?.trim().split("\n").at(-1) ||
+        `解释器探测失败 (${result.signal ?? result.status})`;
+    };
 
-    // 1. 优先使用外部显式传入的 Python 解释器
-    if (this.options.pythonExecutable) {
-      return { cmd: this.options.pythonExecutable, args: rpcArgs };
+    const explicit = this.options.pythonExecutable;
+    if (explicit !== undefined) {
+      const cmd = explicit.includes(path.sep) ? path.resolve(explicit) : explicit;
+      const error = probe(cmd);
+      if (error) throw new Error(`MCode 无法使用指定的 Python 解释器 ${explicit}：${error}`);
+      return { cmd, args: rpcArgs };
     }
 
-    // 2. 探测系统 uv 极速包管理器（指定 --project 锚定包根目录，支持全局任意路径启动）
-    try {
-      const probeUv = spawnSync("uv", ["--version"], { stdio: "ignore" });
-      if (probeUv.status === 0) {
-        return {
-          cmd: "uv",
-          args: ["run", "--project", pythonProject, "python", ...rpcArgs],
-        };
-      }
-    } catch {
-      // uv 未安装
+    const uv = spawnSync("uv", ["--version"], { stdio: "ignore", timeout: 5_000 });
+    if (uv.status === 0) {
+      return {
+        cmd: "uv",
+        args: ["run", "--project", pythonProject, "--python", "3.15", "python", ...rpcArgs],
+      };
     }
 
-    const probePy315 = spawnSync("python3.15", ["--version"], { stdio: "ignore" });
-    if (probePy315.status === 0) {
-      return { cmd: "python3.15", args: rpcArgs };
+    for (const cmd of [path.join(pythonProject, ".venv", "bin", "python"), "python3.15", "python3", "python"]) {
+      if (probe(cmd) === undefined) return { cmd, args: rpcArgs };
     }
-
-    // 3. 探测系统 python3
-    try {
-      const probePy3 = spawnSync("python3", ["--version"], { stdio: "ignore" });
-      if (probePy3.status === 0) {
-        return { cmd: "python3", args: rpcArgs };
-      }
-    } catch {
-      // python3 未安装
-    }
-
-    // 4. 探测系统 python
-    try {
-      const probePy = spawnSync("python", ["--version"], { stdio: "ignore" });
-      if (probePy.status === 0) {
-        return { cmd: "python", args: rpcArgs };
-      }
-    } catch {
-      // python 未安装
-    }
-
-    // 5. 兜底回退为 uv，并将在子进程启动失败时触发友好报错
-    return { cmd: "uv", args: ["run", "python", ...rpcArgs] };
+    throw new Error("MCode 找不到可用的 Python 3.15 环境。请使用 uv，或指定已安装 MCode 项目依赖的解释器。");
   }
 
   private handleLine(line: string): void {

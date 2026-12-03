@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { EventTranslator } from "../dist/bridge/event-translator.js";
 import { KernelBridge } from "../dist/bridge/kernel-bridge.js";
 import { PythonKernelClient } from "../dist/client.js";
 import { PermissionPrompt } from "../dist/components/permission-prompt.js";
+import { InteractiveMode } from "../dist/interactive/interactive-mode.js";
 
 function sendDelta(response, content, finish = null) {
   const data = {
@@ -42,6 +43,62 @@ test("the terminal translator drops stale deltas and clears discarded attempts",
   assert.equal(translator.translate({ type: "message_end", attempt_id: 1, status: "discarded" }), null);
   const current = translator.translate({ type: "message_update", attempt_id: 2, delta: "fresh" });
   assert.equal(text(current), "fresh");
+});
+
+test("InteractiveMode discards abandoned text and sends each approval through the bridge", async (t) => {
+  const client = new EventEmitter();
+  const replies = [];
+  client.sendRequest = async (method, params) => {
+    replies.push({ method, params });
+    return { accepted: true };
+  };
+
+  let input;
+  const terminal = {
+    columns: 100,
+    rows: 30,
+    kittyProtocolActive: false,
+    start(onInput) { input = onInput; },
+    stop() {},
+    write() {},
+    showCursor() {},
+    hideCursor() {},
+  };
+  const mode = new InteractiveMode(new KernelBridge(client), { terminal });
+  t.after(() => mode.stop());
+  mode.init();
+  mode.start();
+  const emit = (event) => client.emit("event", event);
+
+  emit({ type: "agent_start", run_id: "run" });
+  emit({ type: "message_start", attempt_id: 1 });
+  emit({ type: "message_update", attempt_id: 1, delta: "abandoned response" });
+  assert.equal(mode.currentStreamingAssistant.getContentText(), "abandoned response");
+  emit({ type: "message_end", attempt_id: 1, status: "discarded" });
+  assert.doesNotMatch(mode.chatContainer.render(100).join("\n"), /abandoned response/);
+
+  emit({ type: "message_start", attempt_id: 2 });
+  emit({ type: "message_update", attempt_id: 2, delta: "live response" });
+  assert.match(mode.chatContainer.render(100).join("\n"), /live response/);
+  emit({ type: "message_end", attempt_id: 2, status: "committed", text: "final response" });
+  assert.equal(mode.latestAssistantMessage.getContentText(), "final response");
+
+  for (const id of ["first", "second"]) {
+    emit({
+      type: "permission_requested", run_id: "run", tool_call_id: id, tool_name: "write",
+      summary: `Write ${id}`, target: id,
+    });
+  }
+  assert.match(mode.activeSelectorComponent.render(100).join("\n"), /Write first/);
+  input("\x1b[B");
+  input("\r");
+  assert.match(mode.activeSelectorComponent.render(100).join("\n"), /Write second/);
+  input("\x1b");
+  assert.equal(mode.activeSelectorComponent, undefined);
+  assert.deepEqual(replies, [
+    { method: "permission_reply", params: { run_id: "run", tool_call_id: "first", decision: "allow" } },
+    { method: "permission_reply", params: { run_id: "run", tool_call_id: "second", decision: "deny" } },
+  ]);
 });
 
 test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE stream", { timeout: 15000 }, async (t) => {
