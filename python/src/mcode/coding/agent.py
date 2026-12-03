@@ -6,12 +6,13 @@ from pathlib import Path
 
 from mcode.core.tools.catalog import ToolRegistry, ToolSpec
 
+from .background import BackgroundRunner
 from .permissions import CodingPolicy
 from .prompt import coding_prompt
 from .skills import SkillManager
-from .tools.bash import run_bash
+from .tools.bash import background_kill, background_status, run_bash
 from .tools.files import change_file, read_file
-from .tools.inputs import BASH_SECONDS, BashArgs, EditArgs, ListArgs, ReadArgs, SearchArgs, WriteArgs
+from .tools.inputs import BASH_SECONDS, BackgroundJobArgs, BashArgs, EditArgs, ListArgs, ReadArgs, SearchArgs, WriteArgs
 from .tools.search import SEARCH_TIMEOUT, list_directory, search_files
 from .workspace import Workspace
 
@@ -25,6 +26,7 @@ class CodingAgent:
     ) -> None:
         self.workspace = workspace
         self.policy = CodingPolicy(workspace, mode)
+        self.background = BackgroundRunner()
         self.skills = SkillManager(
             user_skills if user_skills is not None else Path.home() / ".agents" / "skills",
             workspace.root / ".agents" / "skills",
@@ -52,10 +54,19 @@ class CodingAgent:
                      partial(list_directory, policy=self.policy), timeout_s=SEARCH_TIMEOUT, parallel_safe=True),
             ToolSpec("search", "Search text in a file or directory.", SearchArgs,
                      partial(search_files, policy=self.policy), timeout_s=SEARCH_TIMEOUT, parallel_safe=True),
-            ToolSpec("bash", "Run a foreground Bash command in the workspace.", BashArgs,
-                     partial(run_bash, workspace=self.workspace), timeout_s=BASH_SECONDS),
+            ToolSpec("bash", "Run Bash in the workspace. Set run_in_background for a long-running process and "
+                     "save the job ID for background_status or background_kill. Timeout applies to foreground only.",
+                     BashArgs, partial(run_bash, workspace=self.workspace, background=self.background),
+                     timeout_s=BASH_SECONDS),
+            ToolSpec("background_status", "Get job status, exit code and recent stdout and stderr by job ID.",
+                     BackgroundJobArgs, partial(background_status, background=self.background), parallel_safe=True),
+            ToolSpec("background_kill", "Stop a background job belonging to the current workspace by job ID.",
+                     BackgroundJobArgs, partial(background_kill, background=self.background)),
         ):
             self.tools.register(tool)
 
     def system_prompt(self, tools: ToolRegistry) -> str:
         return coding_prompt(self.workspace, tools, self.skills, self.extra_instructions)
+
+    async def close(self) -> None:
+        await self.background.close()

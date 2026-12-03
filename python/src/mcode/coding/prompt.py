@@ -14,7 +14,9 @@ _TOOL_RULES = {
     "edit": "Use unique exact replacements for existing files. Read again after a conflict.",
     "ls": "List direct directory entries.",
     "search": "Search file contents with a literal pattern by default. Use regex only when needed.",
-    "bash": "Run focused tests, builds or checks and inspect the actual exit code and output.",
+    "bash": "Run focused tests, builds or checks. Use run_in_background for long commands and keep the job ID.",
+    "background_status": "Query a saved job ID for exit code and output. Check the result before reporting success.",
+    "background_kill": "Stop an unneeded background job by its saved job ID.",
     "todo": "Track task progress when the task list is available.",
 }
 

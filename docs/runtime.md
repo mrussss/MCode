@@ -147,7 +147,7 @@ Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillMan
 
 ## Coding Runtime
 
-默认终端入口装配 `read`、`write`、`edit`、`ls`、`search` 和 `bash`。
+默认终端入口装配 `read`、`write`、`edit`、`ls`、`search`、`bash`、`background_status` 和 `background_kill`。
 `initialize` 接受 `workspace` 和 `mode`，并返回规范化工作区路径和实际模式。
 需要切换目录或模式时，可以在空闲状态再次调用 `initialize`。
 会话恢复使用当前选定的工作区。每次 Run 都读取工作区根目录的
@@ -169,3 +169,31 @@ Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillMan
 | Shell 消费 8 MB 输出并保留尾部 | 21.8 ms | 7,216 B | 318.4 KiB |
 
 同一次测量中，从触发取消到 Shell 完成清理约 10.8 ms。含短 `AGENTS.md`、无 Skills 或宿主额外指令的系统提示词为 1,090 B。
+
+## 后台进程
+
+`CodingAgent` 持有 `BackgroundRunner`。后台模式复用前台 Bash 的 POSIX
+进程组启动、取消期间接管子进程和回收逻辑。`bash` 的
+`run_in_background: true` 在成功启动后返回 `job_id`，其 `timeout` 参数用于
+前台模式。后台工具通过 ID 查询或终止同一 Runner 的任务。
+
+`background_status` 返回状态、退出码及每个输出流的最近 4 KiB，
+并分别报告 stdout 和 stderr 是否截断。最多同时运行 16 个任务，
+共保留至多 128 条记录。达到记录上限时先淘汰最早启动的已结束任务。
+状态保留在内核内存中，由模型主动查询。
+
+任务在启动 Run 正常结束后继续运行。取消令牌会停止它仍然持有的后台任务。
+连续 Run 可能复用同一个取消令牌，因此在 Run 结束时解除该 Run 的任务归属。
+重绑 Coding Runtime、RPC shutdown 和 stdin EOF 都会回收 Runner 的活动进程组。
+`review` 模式下，启动与终止逐次审批，状态查询允许直接执行。
+
+### 前台与后台的本地对照
+
+两组使用相同的命令 `sleep .8; printf test-done` 和
+`sleep .35; printf inspect-done`。前台组依次等待两条命令完成。
+后台组先启动第一条命令，在它执行期间以前台方式运行第二条，
+再轮询第一条的退出码与输出。两组都以收到两个实际结果为完成条件。
+
+本机各运行三次，两组均完成 3/3，每次各两次 Bash 调用，超时均为零。
+前台组耗时中位数为 1.184 秒，后台组为 0.819 秒。
+测试使用固定命令衡量本地重叠执行的耗时。进程回收由取消、工作区重绑和关闭内核的回归测试覆盖。

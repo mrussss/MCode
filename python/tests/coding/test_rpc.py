@@ -5,6 +5,8 @@ import shlex
 import sys
 from io import StringIO
 
+import pytest
+
 import mcode.harness.rpc as rpc
 from mcode.core.hooks import HookResult, ToolCallHook
 from mcode.session import SessionStore
@@ -91,6 +93,78 @@ def test_default_rpc_completes_failed_check_and_repair(tmp_path, monkeypatch):
         await kernel._prompt_task
         assert "UPDATED_PROJECT_RULE" in provider.requests[-1][0].content
         await client.call("shutdown")
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="checks Linux process state")
+def test_background_jobs_survive_completion_and_are_reaped_on_abort_rebind_and_shutdown(tmp_path, monkeypatch):
+    second_workspace = tmp_path / "second"
+    second_workspace.mkdir()
+
+    def launch(label):
+        return turn((label, "bash", {
+            "command": f"sleep 120 & echo $! > {label}.pid; wait", "run_in_background": True,
+        }))
+
+    async def exercise():
+        followup_active = asyncio.Event()
+        wait_for_abort = asyncio.Event()
+
+        async def check(messages):
+            if messages[-1].role == "tool" and (messages[-1].metadata or {}).get("tool_call_id") == "second":
+                followup_active.set()
+                await wait_for_abort.wait()
+
+        provider = Provider(
+            launch("first"), response("first started"), launch("second"),
+            launch("third"), response("third started"), check=check,
+        )
+        monkeypatch.setattr(rpc, "LLM", lambda config: provider)
+        output = StringIO()
+        kernel = rpc.RpcKernel(output, store=SessionStore(tmp_path / "sessions"))
+        client = RpcClient(kernel, output)
+
+        async def pid(path):
+            while not path.exists() or not (value := path.read_text()).strip():
+                await asyncio.sleep(.01)
+            return int(value)
+
+        try:
+            async with asyncio.timeout(8):
+                await client.call("initialize", workspace=str(tmp_path), model="test")
+                await client.call("prompt", text="Start the first job.")
+                first_approval = await approve(client, 1, "bash")
+                assert "background" in first_approval["summary"]
+                assert await client.call("followup", message="Start the second job.") == {"queued": True}
+                second_approval = await approve(client, 2, "bash")
+                assert second_approval["run_id"] != first_approval["run_id"]
+                await followup_active.wait()
+                first_pid = await pid(tmp_path / "first.pid")
+                second_pid = await pid(tmp_path / "second.pid")
+                runner = kernel._coding.background
+                first_job, second_job = [
+                    json.loads(message.content)["job_id"]
+                    for messages, label in ((provider.requests[1], "first"), (provider.requests[-1], "second"))
+                    for message in messages if (message.metadata or {}).get("tool_call_id") == label
+                ]
+                assert await client.call("abort") == {"aborted": True}
+                await kernel._prompt_task
+                assert runner.status(first_job)["status"] == "running" and alive(first_pid)
+                assert runner.status(second_job)["status"] == "cancelled" and not alive(second_pid)
+
+                await client.call("initialize", workspace=str(second_workspace))
+                assert runner.status(first_job)["status"] == "cancelled" and not alive(first_pid)
+                assert kernel._coding.background.status(first_job) is None
+                await client.call("prompt", text="Start the final job.")
+                await approve(client, 3, "bash")
+                await kernel._prompt_task
+                third_pid = await pid(second_workspace / "third.pid")
+                assert alive(third_pid)
+                await client.call("shutdown")
+                assert not alive(third_pid)
+        finally:
+            await kernel._shutdown()
 
     asyncio.run(exercise())
 

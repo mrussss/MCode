@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import stat
 from pathlib import Path
@@ -263,7 +264,8 @@ def test_bash_timeout_progress_exit_and_group_cleanup(runtime):
     asyncio.run(exercise())
 
 
-def test_bash_cancelled_during_spawn_is_reaped(runtime, monkeypatch):
+@pytest.mark.parametrize("background", [False, True])
+def test_bash_cancelled_during_spawn_is_reaped(runtime, monkeypatch, background):
     _, _, run = runtime
     spawn = asyncio.create_subprocess_exec
 
@@ -280,7 +282,7 @@ def test_bash_cancelled_during_spawn_is_reaped(runtime, monkeypatch):
 
         monkeypatch.setattr(asyncio, "create_subprocess_exec", slow_spawn)
         token = CancellationToken()
-        task = asyncio.create_task(run("bash", command="exec sleep 120", token=token))
+        task = asyncio.create_task(run("bash", command="exec sleep 120", token=token, run_in_background=background))
         async with asyncio.timeout(4):
             await entered.wait()
             token.cancel()
@@ -288,6 +290,50 @@ def test_bash_cancelled_during_spawn_is_reaped(runtime, monkeypatch):
             release.set()
             assert (await task).error_code == "cancelled"
         assert len(processes) == 1 and processes[0].returncode is not None
+
+    asyncio.run(exercise())
+
+
+def test_background_bash_returns_before_exit_and_caps_both_output_streams(runtime):
+    project, gate, run = runtime
+    gate.policy.mode = "review"
+
+    async def exercise():
+        result = await run(
+            "bash", run_in_background=True, timeout=1,
+            command="while [[ ! -e release ]]; do sleep .03; done; "
+                    "yes stdout | head -c 100000; printf OUT; "
+                    "(yes stderr | head -c 100000; printf ERR) >&2; exit 7",
+        )
+        job_id = json.loads(result.content)["job_id"]
+        try:
+            await asyncio.sleep(1.1)
+            status = json.loads((await run("background_status", job_id=job_id)).content)
+            assert status["status"] == "running" and status["exit_code"] is None
+            assert len(gate.prompts) == 1 and "Start background Bash" in gate.prompts[0].summary
+            (project / "release").touch()
+            async with asyncio.timeout(3):
+                while status["status"] == "running":
+                    await asyncio.sleep(.02)
+                    status = json.loads((await run("background_status", job_id=job_id)).content)
+            assert status["status"] == "failed" and status["exit_code"] == 7
+            for key, end in (("stdout", "OUT"), ("stderr", "ERR")):
+                assert status[f"{key}_truncated"] and len(status[key].encode()) == 4 * 1024
+                assert status[key].endswith(end)
+            assert json.loads((await run("background_kill", job_id=job_id)).content) == status
+        finally:
+            await run("background_kill", job_id=job_id)
+
+        launch = await run("bash", command="exec sleep 120", run_in_background=True)
+        running_id = json.loads(launch.content)["job_id"]
+        try:
+            missing = await run("background_status", job_id="bg_" + "0" * 32)
+            assert missing.error_code == "job_not_found"
+            stopped = json.loads((await run("background_kill", job_id=running_id)).content)
+            assert stopped["status"] == "cancelled" and stopped["exit_code"] < 0
+            assert gate.prompts[-1].summary == "Stop background job" and gate.prompts[-1].target == running_id
+        finally:
+            await run("background_kill", job_id=running_id)
 
     asyncio.run(exercise())
 

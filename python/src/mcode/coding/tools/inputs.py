@@ -53,3 +53,8 @@ class SearchArgs(PathArgs):
 class BashArgs(Input):
     command: str = Field(min_length=1, max_length=8192, pattern=r"^[^\x00]+$")
     timeout: int = Field(BASH_SECONDS, ge=1, le=BASH_SECONDS)
+    run_in_background: bool = False
+
+
+class BackgroundJobArgs(Input):
+    job_id: str = Field(pattern=r"^bg_[0-9a-f]{32}$")

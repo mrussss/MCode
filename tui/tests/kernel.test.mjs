@@ -307,7 +307,7 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     messages.length === 2 && messages[0].role === "system" && messages[1].content === "first"
   )));
   assert.deepEqual(seenRequests[0].tools.map(({ function: tool }) => tool.name).sort(),
-    ["bash", "edit", "ls", "read", "search", "write"]);
+    ["background_kill", "background_status", "bash", "edit", "ls", "read", "search", "write"]);
   const attemptEnds = events.filter(({ event }) => event.type === "message_end");
   assert.deepEqual(attemptEnds.map(({ event }) => [event.attemptId, event.status, text(event)]), [
     [1, "discarded", ""], [2, "discarded", ""], [3, "committed", "final answer"],

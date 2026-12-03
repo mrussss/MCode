@@ -14,7 +14,7 @@ from mcode.core.tools.catalog import ToolExecutionContext, ToolSpec
 from mcode.core.tools.dispatcher import PermissionDecision
 from mcode.harness.permissions import PermissionPrompt, ToolPolicy
 
-from .tools.inputs import BashArgs, EditArgs, ListArgs, PathArgs, ReadArgs, SearchArgs, WriteArgs
+from .tools.inputs import BackgroundJobArgs, BashArgs, EditArgs, ListArgs, PathArgs, ReadArgs, SearchArgs, WriteArgs
 from .workspace import Workspace
 
 type PermissionMode = Literal["review", "autonomous"]
@@ -91,7 +91,15 @@ class CodingPolicy:
                 return override(tool, args)
             if self.mode == "review":
                 cwd = _approval_text(str(self.workspace.root))
-                return PermissionPrompt(f"Run Bash in {cwd}", _approval_text(args.command))
+                action = "Start background Bash" if args.run_in_background else "Run Bash"
+                return PermissionPrompt(f"{action} in {cwd}", _approval_text(args.command))
+            return PermissionDecision("allow")
+
+        if tool.name in {"background_status", "background_kill"} and isinstance(args, BackgroundJobArgs):
+            if override is not None:
+                return override(tool, args)
+            if tool.name == "background_kill" and self.mode == "review":
+                return PermissionPrompt("Stop background job", args.job_id)
             return PermissionDecision("allow")
 
         if _PATH_INPUTS.get(tool.name) is not type(args) or not isinstance(args, PathArgs):

@@ -7,7 +7,7 @@ import math
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -179,7 +179,7 @@ class RpcKernel:
             "session_id": session_id, "branch_id": branch_id, "payload": payload,
         }})
 
-    def _event(self, event: Event) -> None:
+    def _event(self, event: Event) -> Awaitable[None] | None:
         state = self._harness.state if self._harness else None
         if self._tracer is not None and state is not None:
             self._tracer.observe(event, run_id=state.run_id, session_id=state.session_id, branch_id=state.branch_id)
@@ -207,6 +207,9 @@ class RpcKernel:
             name, payload, event_type=event_type, run_id=state.run_id if state else None,
             session_id=state.session_id if state else None, branch_id=state.branch_id if state else None,
         )
+        if isinstance(event, AgentEnd) and self._coding is not None:
+            return self._coding.background.finish_run()
+        return None
 
     def _get_harness(self) -> Harness:
         if self._harness is None:
@@ -372,6 +375,8 @@ class RpcKernel:
         assert coding is not None
         if not rebind:
             coding.discover_skills()
+        elif self._coding is not None:
+            await self._coding.close()
         self._workspace, self._coding = workspace, coding
         if rebind or (model, context_window, max_output_tokens, tasks_enabled, thinking) != (
             self._model, self._context_window, self._max_output_tokens, self._tasks_enabled, self._thinking,
@@ -447,8 +452,12 @@ class RpcKernel:
                 await self._session.close()
                 self._session = None
         finally:
-            if self._tracer is not None:
-                self._tracer.close()
+            try:
+                if self._coding is not None:
+                    await self._coding.close()
+            finally:
+                if self._tracer is not None:
+                    self._tracer.close()
 
     async def _branch_changed(self) -> dict:
         history = await self._history()
