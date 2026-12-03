@@ -64,9 +64,12 @@ def test_compaction_follows_entry_paths_across_restarts(tmp_path):
     asyncio.run(exercise())
 
 
-def test_bad_summary_never_persists(tmp_path):
+@pytest.mark.parametrize("failure", ["malformed", "provider_error"])
+def test_bad_summary_never_persists(tmp_path, failure):
     async def exercise():
         async def summarize(messages, output_tokens):
+            if failure == "provider_error":
+                raise RuntimeError("Injected summary model failure")
             return "{}"
 
         async with await SessionStore(tmp_path).create() as session:
