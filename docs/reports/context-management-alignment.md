@@ -257,7 +257,7 @@ Cache Hit Rate = prompt_cache_hit_tokens / prompt_tokens
 - 无网络、无 API、无付费调用。
 - 使用 MCode `TokenEstimator`（`serialized-chars-v1`）估算 Token。
 - 使用确定性 extractive summarizer，保证可复现。
-- 数据集 SHA-256：`586c913919dc306aad3044db096e11129e9175d503f6db05c36a646dafb0b9e3`（见 JSON artifact）。
+- 数据集 SHA-256：`88cdcb033265af92980efab4105ea789252b2a392cd7040a2b06648e93355c86`（见 JSON artifact）。
 - 覆盖：普通长对话、长文本、工具密集、大型工具结果、多轮连续压缩、压缩后继续执行。
 
 统一定义：
