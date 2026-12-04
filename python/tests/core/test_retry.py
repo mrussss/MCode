@@ -104,6 +104,16 @@ def test_error_summary_is_redacted_and_bounded():
     assert len(failure.message) <= 512
 
 
+def test_error_summary_redacts_json_credentials():
+    message = (
+        '{"api_key": "FAKE_KEY_123", "Authorization": "Basic dXNlcjpwYXNz", '
+        '"client_secret": "s3cr3t", "refresh_token": "r3fr3sh"}'
+    )
+    summary = ProviderError.from_exception(ValueError(message)).diagnostic().message
+    for secret in ("FAKE_KEY_123", "dXNlcjpwYXNz", "s3cr3t", "r3fr3sh"):
+        assert secret not in summary
+
+
 def test_provider_code_is_bounded_and_restricted():
     assert ProviderError("x", provider_code="rate_limit_exceeded").provider_code == "rate_limit_exceeded"
     assert ProviderError("x", provider_code="rate limit\n<bad>" + "x" * 200).provider_code == (
@@ -121,7 +131,10 @@ def test_wrapped_provider_error_recovers_cause_diagnostics():
     wrapped.__cause__ = raised.value
 
     error = ProviderError.from_exception(wrapped)
+    assert error is wrapped
+    assert wrapped.status_code is None
     failure = error.diagnostic()
     assert failure.error_type == "HTTPStatusError"
     assert failure.cause_type == "HTTPStatusError"
     assert failure.status_code == 503
+    assert AutoRetryPolicy().is_retryable(error) is False

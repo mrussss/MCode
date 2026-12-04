@@ -96,19 +96,24 @@ class StreamErrorEvent(StreamEvent):
         return ProviderError(self.error.text_content)
 
 
+_QUOTED_OR_TOKEN = r"""(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}]+)"""
+# 有限的关键字族：覆盖 snake_case / kebab-case / camelCase 常见凭据键。
+_SECRET_KEY = (
+    r"""["']?(?:(?:[A-Za-z0-9]+[_-])*(?:key|token|secret|password|credential)s?"""
+    r"""|(?:access|refresh|id|auth|session|api|client|private)(?:key|token|secret|password|credential)s?"""
+    r"""|authorization)["']?"""
+)
 _SECRET_PATTERNS = (
     (
         re.compile(
-            r"(?i)\b(authorization)\s*[:=]\s*(?:basic|bearer|digest|token)?\s*[^\s,;]+"
+            r"(?i)\b[\"']?(authorization)[\"']?\s*[:=]\s*(?:basic|bearer|digest|token)?\s*"
+            + _QUOTED_OR_TOKEN
         ),
         r"\1=[REDACTED]",
     ),
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"), r"\1 [REDACTED]"),
     (
-        re.compile(
-            r"(?i)\b(api[_-]?key|access[_-]?token|auth(?:orization)?|password|secret|token)\b"
-            r"\s*[:=]\s*\S+"
-        ),
+        re.compile(r"(?i)\b(" + _SECRET_KEY + r")\s*[:=]\s*" + _QUOTED_OR_TOKEN),
         r"\1=[REDACTED]",
     ),
     (re.compile(r"\bsk-[A-Za-z0-9._-]{4,}"), "[REDACTED]"),
@@ -125,6 +130,23 @@ def _safe_provider_code(value: object) -> str | None:
         return None
     code = _PROVIDER_CODE_CHARS.sub("", str(value))[:_MAX_PROVIDER_CODE_LENGTH]
     return code or None
+
+
+def _status_code(error: Exception) -> int | None:
+    status = getattr(error, "status_code", None)
+    if not isinstance(status, int):
+        status = getattr(getattr(error, "response", None), "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def _provider_code(error: Exception) -> str | None:
+    code = getattr(error, "code", None)
+    body = getattr(error, "body", None)
+    if not code and isinstance(body, dict):
+        details = body.get("error", body)
+        if isinstance(details, dict):
+            code = details.get("code")
+    return _safe_provider_code(code)
 
 
 def sanitize_error_message(text: str, *, limit: int = _MAX_SUMMARY_LENGTH) -> str:
@@ -175,12 +197,23 @@ class ProviderError(Exception):
         self.retryable = retryable
 
     def diagnostic(self, *, retryable: bool | None = None, stage: str = "provider_request") -> ProviderFailure:
-        """构建脱敏后的结构化诊断快照。"""
+        """构建脱敏后的结构化诊断快照，不修改用于重试判断的异常属性。"""
+        error_type = self.error_type
+        cause_type = self.cause_type
+        status_code = self.status_code
+        provider_code = self.provider_code
+        cause = self.__cause__ or self.__context__
+        if cause is not None and cause is not self:
+            cause_type = cause_type or type(cause).__name__
+            if error_type == "ProviderError":
+                error_type = type(cause).__name__
+            status_code = _status_code(cause) if status_code is None else status_code
+            provider_code = _provider_code(cause) if provider_code is None else provider_code
         return ProviderFailure(
-            error_type=self.error_type,
-            cause_type=self.cause_type,
-            status_code=self.status_code,
-            provider_code=self.provider_code,
+            error_type=error_type,
+            cause_type=cause_type,
+            status_code=status_code,
+            provider_code=provider_code,
             retryable=self.retryable if retryable is None else retryable,
             message=sanitize_error_message(str(self)),
             stage=stage,
@@ -196,47 +229,18 @@ class ProviderError(Exception):
 
     @classmethod
     def from_exception(cls, error: Exception) -> ProviderError:
-        cause = error.__cause__ or error.__context__
-        if cause is error:
-            cause = None
         if isinstance(error, cls):
-            # 已包装的 ProviderError 可能已丢失底层诊断；仅补充缺失字段。
-            if cause is not None:
-                if error.cause_type is None:
-                    error.cause_type = type(cause).__name__
-                if error.error_type == "ProviderError":
-                    error.error_type = type(cause).__name__
-                if error.status_code is None:
-                    status = getattr(cause, "status_code", None)
-                    if not isinstance(status, int):
-                        status = getattr(getattr(cause, "response", None), "status_code", None)
-                    if isinstance(status, int):
-                        error.status_code = status
-                if error.provider_code is None:
-                    code = getattr(cause, "code", None)
-                    body = getattr(cause, "body", None)
-                    if not code and isinstance(body, dict):
-                        details = body.get("error", body)
-                        if isinstance(details, dict):
-                            code = details.get("code")
-                    error.provider_code = _safe_provider_code(code)
+            # 保持执行语义不变；缺失的底层信息由 diagnostic() 只读补充。
             return error
 
         response = getattr(error, "response", None)
-        status = getattr(error, "status_code", None)
-        if not isinstance(status, int):
-            status = getattr(response, "status_code", None)
+        status = _status_code(error)
         headers = getattr(response, "headers", None) or {}
         headers = {str(key).lower(): value for key, value in headers.items()}
         retry_after = cls._retry_seconds(headers.get("retry-after-ms"), 1000)
         if retry_after is None:
             retry_after = cls._retry_seconds(headers.get("retry-after"))
-        code = getattr(error, "code", None)
-        body = getattr(error, "body", None)
-        if not code and isinstance(body, dict):
-            details = body.get("error", body)
-            if isinstance(details, dict):
-                code = details.get("code")
+        code = _provider_code(error)
         transient = isinstance(
             error, (ConnectionError, TimeoutError, httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)
         )
@@ -248,7 +252,7 @@ class ProviderError(Exception):
         cause = error.__cause__ or error.__context__
         return cls(
             str(error),
-            status_code=status if isinstance(status, int) else None,
+            status_code=status,
             transient=transient,
             permanent=isinstance(error, (TypeError, ValueError)) or code in (
                 "insufficient_quota", "billing_hard_limit_reached", "invalid_api_key",
@@ -256,5 +260,5 @@ class ProviderError(Exception):
             retry_after=retry_after,
             error_type=type(error).__name__,
             cause_type=type(cause).__name__ if cause is not None and cause is not error else None,
-            provider_code=str(code) if isinstance(code, (str, int)) and str(code) else None,
+            provider_code=code,
         )
