@@ -244,3 +244,30 @@ def test_scope_rejects_wrong_image_or_excluded_task(tmp_path, monkeypatch, isola
     with pytest.raises(ValueError, match="reviewed|pinned"):
         asyncio.run(agent.run(_INSTRUCTION, isolated, AgentContext()))
     isolated.exec.assert_not_called()
+
+
+def test_formal_scope_matches_all_pinned_tasks_and_harbor_filter():
+    from pathlib import Path
+
+    import yaml
+    from harbor.models.job.config import JobConfig
+    from harbor.models.task.id import PackageTaskId
+
+    root = Path(__file__).resolve().parents[4]
+    config = JobConfig.model_validate(yaml.safe_load((root / "python/terminal-bench-2.1.yaml").read_text()))
+    dataset, = config.datasets
+    evidence = root / "docs/reports/artifacts/05_terminal_bench_image_inventory.json"
+    inventory = json.loads(evidence.read_text())
+    assert inventory["dataset"] == f"{dataset.name}@{dataset.ref}, tasks=89"
+    official = {
+        row["task"].split("/")[1].split("@")[0]: (row["task"].split("@")[1], row["image"])
+        for row in inventory["tasks"]
+    }
+    scope = adapter._TASK_SCOPE
+    assert len(official) == 89
+    assert {name: (entry["ref"], entry["image"]) for name, entry in scope.items()} == official
+    ids = [PackageTaskId(org="terminal-bench", name=name, ref=ref) for name, (ref, _) in official.items()]
+    allowed = {f"terminal-bench/{name}" for name, entry in scope.items() if "excluded" not in entry}
+    assert len(allowed) == 83
+    assert set(dataset.task_names) == allowed and len(dataset.task_names) == len(allowed)
+    assert {task.get_name() for task in dataset._filter_task_ids(ids)} == allowed

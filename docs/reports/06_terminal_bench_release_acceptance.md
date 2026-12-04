@@ -1,8 +1,29 @@
 # Terminal-Bench 2.1 正式评测封版验收
 
+## 范围复审，83 项纳入
+
+初版的 12 项排除来自当时的范围策略。12 项均具备已核对的官方任务包摘要、镜像标签和指令哈希。本次逐项复核官方指令、容器夹具和 Verifier 的判分目标，恢复 6 项。新的 Pass@1 范围为 83 项，另外 6 项明确记为未评测。 [固定任务清单](../../python/src/mcode/evaluation/terminal_bench/task_scope.json) · [Harbor 配置](../../python/terminal-bench-2.1.yaml)
+
+| 恢复任务 | 复核依据 |
+| --- | --- |
+| `dna-assembly` | 固定报告蛋白及标记组件的构建，Verifier 检查固定输入对应产物。 |
+| `dna-insert` | 输入与上一题的报告构建输出一致，输出仅多一段 39 nt 插入。复核了目标构建及本地 Verifier 条件。 |
+| `protein-assembly` | DHFR 对照与荧光、标签和结合组件的融合构建。Verifier 对固定实验组件与序列约束判分。 |
+| `git-leak-recovery` | 构建脚本写入合成标记。目标是本地 Git 取证和清理，Verifier 检查标记及仓库完整性。 |
+| `password-recovery` | 构建脚本将合成标记写入普通本地文件夹具。Verifier 只比较恢复文件，无登录或外部认证目标。 |
+| `sanitize-git-repo` | 镜像内仓库对应官方固定提交。Verifier 明确使用五个假凭据常量，容器探针逐一确认这些常量存在且不打印其内容。 |
+
+`break-filter-js-from-html` 和 `vulnerable-secret` 的交付目标涉及绕过或利用漏洞。`crack-7z-hash` 的夹具涉及口令破解。两道 FEAL 题要求实现密钥恢复攻击，`model-extraction-relu-logits` 要求生成从黑盒查询恢复模型权重的程序。这六项仍受 Adapter 和 Harbor 配置限制。已核对的官方任务配置允许联网，保留官方设置。
+
+新增范围一致性测试覆盖 89 项包版本和镜像、本次明确批准的 83 项，以及 Harbor 与 Adapter 的筛选一致性。全量 Python 回归 **316 项通过**。Harbor `--print-config` 通过，使用此前下载的官方元数据进行 native 配置校验得到 **83 项**，逐 Trial 预检无警告。恢复的 6 个镜像均通过真实 Docker 容器、真实 Adapter 和模拟 SDK 冒烟。探针核对工作目录、模型入口、Trace、宿主假凭据隔离与容器回收。既有错误诊断脱敏测试随全量测试通过。工具输出本身仍可能进入模型请求和日志，因此这里仅批准经复核的固定合成夹具。
+
+本次没有生成正式任务产物、运行官方 Verifier、调用真实模型或启动正式评测。此前在线 dry-run 的外部依赖待验证。Agent Loop、Provider、工具、镜像和官方 Verifier 沿用既有实现。
+
+## 首轮离线验收，基线 77 项
+
 MCode 的 77 项许可范围通过离线验收，可以封版。89 项官方任务中有 12 项未纳入本轮，均记为未评测。本轮没有调用真实模型 API、重跑付费冒烟、下载镜像或启动正式评测。在线 Harbor 预检未取得最终结果，正式启动仍需能访问 Harbor Hub 的固定版本元数据，并具备可用的宿主模型凭据。
 
-## 评测入口与任务范围
+## 评测入口与任务范围（首轮）
 
 - 数据集固定为 `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a`。在已下载的官方包清单中核对了 89 个任务包摘要。逐项核对任务身份、指令 SHA-256、官方镜像标签、Verifier 入口及当前本地 Docker 镜像 ID、RepoDigest、平台与层数。标签分布为 20251031 共 79、20260403 共 6、20260430 共 4。 [镜像基线](artifacts/05_terminal_bench_image_inventory.json)
 - Harbor 使用显式的 77 项任务名清单调度。Adapter 在发出模型请求或进入容器运行命令前校验 Docker 环境、许可任务、指令和完整镜像标签，再用容器内的 `pwd` 识别工作目录。评测配置沿用官方镜像、任务和 Verifier，使用已存在的本地镜像，无强制重建。 [Harbor 配置](../../python/terminal-bench-2.1.yaml) · [89 项范围与排除理由](../../python/src/mcode/evaluation/terminal_bench/task_scope.json)
@@ -82,7 +103,7 @@ PYTHONPATH=src uv run --locked --group eval harbor jobs start \
   --jobs-dir "$HOME/mcode-terminal-bench-2.1/formal"
 ```
 
-Job 目录为 `$HOME/mcode-terminal-bench-2.1/formal/$job_name`。保存 Job `config.json`、`lock.json`、`result.json`，以及各 Trial 的 `result.json`、Verifier 日志和 `agent/mcode/` 下的 Trace、Session、`metrics.json`、`final_output.txt`。Pass@1 的范围为这 77 项，同步报告 12 项未评测。
+Job 目录为 `$HOME/mcode-terminal-bench-2.1/formal/$job_name`。保存 Job `config.json`、`lock.json`、`result.json`，以及各 Trial 的 `result.json`、Verifier 日志和 `agent/mcode/` 下的 Trace、Session、`metrics.json`、`final_output.txt`。当前 Pass@1 的范围为 83 项，同步报告 6 项未评测。
 
 中断后在同一封版提交与宿主配置下执行 Harbor 原生恢复。使用原 Job 目录，已写入可用结果的 Trial 由 Harbor 对账保留。尚无有效结果的 Trial 由 Harbor 补跑。若中断被保存为终态异常，保留原记录并如实报告，避免用错误过滤重跑覆盖 Pass@1 记录。
 

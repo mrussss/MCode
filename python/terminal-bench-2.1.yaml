@@ -31,6 +31,8 @@ datasets:
       - terminal-bench/custom-memory-heap-crash
       - terminal-bench/db-wal-recovery
       - terminal-bench/distribution-search
+      - terminal-bench/dna-assembly
+      - terminal-bench/dna-insert
       - terminal-bench/extract-elf
       - terminal-bench/extract-moves-from-video
       - terminal-bench/filter-js-from-html
@@ -39,6 +41,7 @@ datasets:
       - terminal-bench/fix-git
       - terminal-bench/fix-ocaml-gc
       - terminal-bench/gcode-to-text
+      - terminal-bench/git-leak-recovery
       - terminal-bench/git-multibranch
       - terminal-bench/gpt2-codegolf
       - terminal-bench/headless-terminal
@@ -62,10 +65,12 @@ datasets:
       - terminal-bench/openssl-selfsigned-cert
       - terminal-bench/overfull-hbox
       - terminal-bench/path-tracing-reverse
+      - terminal-bench/password-recovery
       - terminal-bench/path-tracing
       - terminal-bench/polyglot-c-py
       - terminal-bench/polyglot-rust-c
       - terminal-bench/portfolio-optimization
+      - terminal-bench/protein-assembly
       - terminal-bench/prove-plus-comm
       - terminal-bench/pypi-server
       - terminal-bench/pytorch-model-cli
@@ -79,6 +84,7 @@ datasets:
       - terminal-bench/reshard-c4-data
       - terminal-bench/rstan-to-pystan
       - terminal-bench/sam-cell-seg
+      - terminal-bench/sanitize-git-repo
       - terminal-bench/schemelike-metacircular-eval
       - terminal-bench/sparql-university
       - terminal-bench/sqlite-db-truncate
