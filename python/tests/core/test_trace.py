@@ -32,18 +32,18 @@ def test_trace_records_only_selected_fields_and_observation_timings(tmp_path, mo
         MessageStart(1),
         MessageUpdate(1, "PRIVATE_DELTA", "PRIVATE_THINKING"),
         MessageEnd(1, "discarded", "error", "PRIVATE_BODY", "PRIVATE_REASONING"),
-        AutoRetryStart(1, 3, 50.0, "PRIVATE_RETRY_ERROR"),
+        AutoRetryStart(1, 3, 50.0, "temporary failure"),
         MessageStart(2),
         MessageEnd(2, "committed", "tool_calls", "PRIVATE_BODY", "PRIVATE_REASONING",
                    (("prompt_tokens", 30), ("provider_cache_hit", 3), ("invalid_usage", True))),
-        AutoRetryEnd(True, 1, "PRIVATE_RETRY_FINAL"),
+        AutoRetryEnd(True, 1, "temporary failure"),
         ToolCallStart("call-1", "sample"),
         ToolCallUpdate("call-1", "sample", "awaiting_permission"),
         ToolCallUpdate("call-1", "sample", "progress", "PRIVATE_PROGRESS"),
         ToolCallUpdate("call-1", "sample", "running"),
         ToolCallEnd("call-1", "sample", "success"),
         ContextCompacted("compaction-1", 100, 60, 120, "PRIVATE_SUMMARY"),
-        AgentEnd("completed", 2, "PRIVATE_OUTPUT", "PRIVATE_ERROR"),
+        AgentEnd("completed", 2, "PRIVATE_OUTPUT"),
     )
     for event in events:
         tracer.observe(event, run_id=run_id, session_id=session_id, branch_id=branch_id)
@@ -66,6 +66,7 @@ def test_trace_records_only_selected_fields_and_observation_timings(tmp_path, mo
     assert by_name["run_summary"]["tool_statuses"] == {"success": 1}
     assert by_name["run_summary"]["retries"] == 1
     assert by_name["run_summary"]["compaction_token_delta"] == -40
+    assert by_name["retry_started"]["error_message"] == "temporary failure"
 
     another = str(uuid4())
     tracer.observe(AgentEnd("blocked", 0, ""), run_id=another)
@@ -89,7 +90,7 @@ def test_rpc_trace_lifecycle_and_failure_isolation(tmp_path, monkeypatch, mode, 
             await asyncio.Future()
 
         async def fail(messages):
-            raise ProviderError("PRIVATE_EXCEPTION", permanent=True)
+            raise ProviderError("connection failed", permanent=True)
 
         provider = Provider(response("done"), check={"cancelled": wait, "failed": fail}.get(mode))
         monkeypatch.setattr(rpc, "LLM", lambda config: provider)
@@ -123,9 +124,58 @@ def test_rpc_trace_lifecycle_and_failure_isolation(tmp_path, monkeypatch, mode, 
             assert last[-1]["event"] == "run_summary"
             assert trace.stem == result["run_id"]
             assert "PRIVATE_" not in trace.read_text()
+            if mode == "failed":
+                assert last[-2]["error"] == "connection failed"
+                assert last[-2]["error_type"] == "ProviderError"
             assert kernel._tracer._run is None
 
     asyncio.run(exercise())
+
+
+def test_trace_records_sanitized_provider_failure(tmp_path):
+    run_id = str(uuid4())
+    tracer = RunTracer(tmp_path)
+    error = ProviderError(
+        "Authorization: Bearer sk-supersecret api_key=abc123\nsecond line",
+        status_code=429, error_type="RateLimitError", cause_type="ReadTimeout",
+        provider_code="rate_limit_exceeded", retryable=True,
+    )
+    events = (
+        AgentStart("system", "input"),
+        MessageStart(1),
+        MessageEnd(1, "discarded", "error", failure=error.diagnostic()),
+        AutoRetryStart(1, 3, 50.0, str(error)),
+        AutoRetryEnd(False, 1, str(error)),
+        AgentEnd("error", 1, "", str(error), error_code="ProviderError"),
+    )
+    for event in events:
+        tracer.observe(event, run_id=run_id)
+
+    result = records(tmp_path / f"{run_id}.jsonl")
+    by_name = {entry["event"]: entry for entry in result}
+    failure = by_name["model_attempt_ended"]
+    assert (failure["error_type"], failure["cause_type"], failure["status_code"], failure["provider_code"]) == (
+        "RateLimitError", "ReadTimeout", 429, "rate_limit_exceeded",
+    )
+    assert failure["retryable"] is True
+    assert by_name["retry_started"]["error_message"]
+    assert by_name["retry_ended"]["final_error"]
+    assert by_name["run_finished"]["error"] and by_name["run_finished"]["error_type"] == "ProviderError"
+    text = (tmp_path / f"{run_id}.jsonl").read_text()
+    assert "supersecret" not in text and "abc123" not in text
+    assert "\n" not in failure["error_summary"]
+
+
+def test_trace_limits_long_error_summary(tmp_path):
+    run_id = str(uuid4())
+    tracer = RunTracer(tmp_path)
+    error = ProviderError("failure " + "x" * 2000, error_type="APITimeoutError")
+    tracer.observe(MessageStart(1), run_id=run_id)
+    tracer.observe(MessageEnd(1, "discarded", "error", failure=error.diagnostic()), run_id=run_id)
+    tracer.observe(AgentEnd("error", 1, "", str(error)), run_id=run_id)
+    result = records(tmp_path / f"{run_id}.jsonl")
+    assert len(result[1]["error_summary"]) <= 512
+    assert len(result[-2]["error"]) <= 512
 
 
 def test_trace_write_error_closes_handle_and_stays_disabled(tmp_path, monkeypatch):

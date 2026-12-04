@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from math import isfinite
 
@@ -14,6 +15,7 @@ from my_agent_llm.models import Message, ToolCall
 
 __all__ = [
     "ProviderError",
+    "ProviderFailure",
     "StreamDoneEvent",
     "StreamErrorEvent",
     "StreamEvent",
@@ -94,6 +96,41 @@ class StreamErrorEvent(StreamEvent):
         return ProviderError(self.error.text_content)
 
 
+_SECRET_PATTERNS = (
+    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+"), r"\1 [REDACTED]"),
+    (
+        re.compile(
+            r"(?i)\b(api[_-]?key|access[_-]?token|auth(?:orization)?|password|secret|token)\b"
+            r"\s*[:=]\s*\S+"
+        ),
+        r"\1=[REDACTED]",
+    ),
+    (re.compile(r"\bsk-[A-Za-z0-9._-]{4,}"), "[REDACTED]"),
+)
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
+_MAX_SUMMARY_LENGTH = 512
+
+
+def sanitize_error_message(text: str, *, limit: int = _MAX_SUMMARY_LENGTH) -> str:
+    """清理控制字符、脱敏常见凭据并限制错误摘要长度。"""
+    summary = _CONTROL_CHARS.sub(" ", text)
+    for pattern, replacement in _SECRET_PATTERNS:
+        summary = pattern.sub(replacement, summary)
+    return " ".join(summary.split())[:limit]
+
+
+@dataclass(frozen=True)
+class ProviderFailure:
+    """可安全写入诊断 trace 的 Provider 失败快照。"""
+
+    error_type: str | None = None
+    cause_type: str | None = None
+    status_code: int | None = None
+    provider_code: str | None = None
+    retryable: bool | None = None
+    message: str = ""
+
+
 class ProviderError(Exception):
     """供 Agent 重试策略使用的供应商无关错误信息。"""
 
@@ -105,12 +142,31 @@ class ProviderError(Exception):
         transient: bool = False,
         permanent: bool = False,
         retry_after: float | None = None,
+        error_type: str | None = None,
+        cause_type: str | None = None,
+        provider_code: str | None = None,
+        retryable: bool | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.transient = transient
         self.permanent = permanent
         self.retry_after = self._retry_seconds(retry_after)
+        self.error_type = error_type or type(self).__name__
+        self.cause_type = cause_type
+        self.provider_code = provider_code
+        self.retryable = retryable
+
+    def diagnostic(self, *, retryable: bool | None = None) -> ProviderFailure:
+        """构建脱敏后的结构化诊断快照。"""
+        return ProviderFailure(
+            error_type=self.error_type,
+            cause_type=self.cause_type,
+            status_code=self.status_code,
+            provider_code=self.provider_code,
+            retryable=self.retryable if retryable is None else retryable,
+            message=sanitize_error_message(str(self)),
+        )
 
     @staticmethod
     def _retry_seconds(value: object, divisor: float = 1) -> float | None:
@@ -148,6 +204,7 @@ class ProviderError(Exception):
                 base.__name__ in {"APIConnectionError", "APITimeoutError"}
                 for base in type(error).__mro__
             )
+        cause = error.__cause__ or error.__context__
         return cls(
             str(error),
             status_code=status if isinstance(status, int) else None,
@@ -156,4 +213,7 @@ class ProviderError(Exception):
                 "insufficient_quota", "billing_hard_limit_reached", "invalid_api_key",
             ),
             retry_after=retry_after,
+            error_type=type(error).__name__,
+            cause_type=type(cause).__name__ if cause is not None and cause is not error else None,
+            provider_code=str(code) if isinstance(code, (str, int)) and str(code) else None,
         )

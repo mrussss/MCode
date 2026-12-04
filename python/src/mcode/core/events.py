@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from my_agent_llm.events import ProviderFailure
+
 type ToolStatus = Literal["success", "error", "invalid", "rejected", "cancelled", "timed_out"]
 
 
@@ -42,6 +44,7 @@ class MessageEnd:
     text: str = ""
     reasoning: str = ""
     usage: tuple[tuple[str, int], ...] = ()
+    failure: ProviderFailure | None = None
 
 
 @dataclass(frozen=True, slots=True)

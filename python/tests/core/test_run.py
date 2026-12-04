@@ -128,6 +128,10 @@ async def test_stream_retry_discards_text_and_provisional_tools():
         (1, "discarded", ""), (2, "discarded", ""), (3, "committed", "third"),
     ]
     assert ends[-1].usage == (("total_tokens", 3),)
+    failures = [event.failure for event in ends if event.failure is not None]
+    assert [(failure.error_type, failure.retryable) for failure in failures] == [
+        ("ConnectionResetError", True), ("ConnectionResetError", True),
+    ]
     assert [event.attempt for event in events if isinstance(event, AutoRetryStart)] == [1]
     assert [event.attempt for event in events if isinstance(event, AutoRetryEnd) and event.success] == [2]
     assert not any(isinstance(event, ToolCallStart) for event in events)
@@ -623,6 +627,9 @@ async def test_duplicate_ids_discard_whole_model_attempt():
     assert [message.role for message in result.messages] == ["user"]
     assert not any(isinstance(event, ToolCallStart) for event in events)
     assert [event.status for event in events if isinstance(event, MessageEnd)] == ["discarded"]
+    failures = [event.failure for event in events if isinstance(event, MessageEnd) and event.failure]
+    assert len(failures) == 1
+    assert failures[0].error_type == "ProviderError" and failures[0].retryable is False
 
 
 async def test_exhausted_retries_produce_one_closed_lifecycle():
@@ -640,6 +647,12 @@ async def test_exhausted_retries_produce_one_closed_lifecycle():
     assert len([event for event in events if isinstance(event, AutoRetryStart)]) == 1
     retry_ends = [event for event in events if isinstance(event, AutoRetryEnd)]
     assert len(retry_ends) == 1 and retry_ends[0] == AutoRetryEnd(False, 3, "unavailable")
+    failures = [event.failure for event in events if isinstance(event, MessageEnd) and event.failure]
+    assert len(failures) == 4
+    assert all(
+        (failure.error_type, failure.status_code, failure.retryable) == ("ProviderError", 503, True)
+        for failure in failures
+    )
 
 
 @pytest.mark.parametrize("blocked_iteration", [1, 2])

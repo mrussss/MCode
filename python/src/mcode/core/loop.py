@@ -119,9 +119,13 @@ async def _request_model(
                     emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
                     raise RunCancelled(token.reason) from cause
                 error = ProviderError.from_exception(cause)
-                final_error = str(error)
-                emit(MessageEnd(attempt_id, "discarded", "error", usage=usage_pairs))
                 delay = policy.delay_ms(retry + 1, error)
+                error.retryable = policy.is_retryable(error)
+                final_error = str(error)
+                emit(MessageEnd(
+                    attempt_id, "discarded", "error", usage=usage_pairs,
+                    failure=error.diagnostic(),
+                ))
                 if delay is None:
                     raise error
                 retry += 1
@@ -132,8 +136,12 @@ async def _request_model(
             else:
                 try:
                     await commit(message)
-                except Exception:
-                    emit(MessageEnd(attempt_id, "discarded", "error", usage=usage_pairs))
+                except Exception as cause:
+                    error = ProviderError.from_exception(cause)
+                    emit(MessageEnd(
+                        attempt_id, "discarded", "error", usage=usage_pairs,
+                        failure=error.diagnostic(retryable=False),
+                    ))
                     raise
                 emit(committed)
                 success = True

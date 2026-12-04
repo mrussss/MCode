@@ -48,6 +48,39 @@ def _usage(rows: list[dict], requests: int | None, retries: int | None, complete
     }
 
 
+def _provider_failures(rows: list[dict], complete: bool) -> dict:
+    """汇总 Provider 失败；信息不完整时返回 null 而不是伪造零值。"""
+    if not rows:
+        return {
+            "requests": None, "retryable": None, "non_retryable": None, "unknown_retryability": None,
+            "by_error_type": None, "by_status_code": None, "unknown_status_code": None, "complete": False,
+        }
+    failed = [
+        row for row in rows
+        if row["event"] == "model_attempt_ended" and row.get("stop_reason") == "error"
+    ]
+    diagnostics_complete = complete and all(isinstance(row.get("error_type"), str) for row in failed)
+    if not diagnostics_complete:
+        return {
+            "requests": None, "retryable": None, "non_retryable": None, "unknown_retryability": None,
+            "by_error_type": None, "by_status_code": None, "unknown_status_code": None, "complete": False,
+        }
+
+    retryable = sum(row.get("retryable") is True for row in failed)
+    non_retryable = sum(row.get("retryable") is False for row in failed)
+    statuses = [row.get("status_code") for row in failed]
+    return {
+        "requests": len(failed),
+        "retryable": retryable,
+        "non_retryable": non_retryable,
+        "unknown_retryability": len(failed) - retryable - non_retryable,
+        "by_error_type": dict(Counter(row["error_type"] for row in failed)),
+        "by_status_code": dict(Counter(str(status) for status in statuses if type(status) is int)),
+        "unknown_status_code": sum(type(status) is not int for status in statuses),
+        "complete": True,
+    }
+
+
 def collect_metrics(
     root: Path, *, task_id: str, model: str | None, state: RunState | None,
     session_id: str | None, adapter_error: str | None,
@@ -124,6 +157,7 @@ def collect_metrics(
         "compaction_usage_included": instrumentation_present,
         "tools": {"tool_calls": tools if rows else None, "tool_statuses": dict(statuses)},
         "retries": summary.get("retries"),
+        "provider_failures": _provider_failures(rows, complete),
         "compactions": summary.get("compactions"),
         "compaction_token_delta": summary.get("compaction_token_delta"),
         "trace_complete": complete and (not instrumentation_present or compaction_complete),

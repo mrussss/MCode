@@ -194,6 +194,7 @@ class RpcKernel:
         if isinstance(event, MessageEnd):
             if event.status == "committed":
                 event_type = "assistant_message_committed"
+            payload.pop("failure", None)
             payload["message"] = {"role": "assistant", "content": event.text}
             payload["usage"] = dict(event.usage)
         if isinstance(event, AgentEnd):

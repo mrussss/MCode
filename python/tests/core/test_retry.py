@@ -47,3 +47,55 @@ def test_retry_after_is_a_minimum_without_early_clamping(headers, expected):
         response.raise_for_status()
     error = ProviderError.from_exception(failure.value)
     assert AutoRetryPolicy(jitter=0).delay_ms(1, error) == expected
+
+
+def test_from_exception_preserves_sdk_type_and_cause():
+    import openai
+
+    request = httpx.Request("POST", "https://example.test")
+    sdk_error = openai.APITimeoutError(request=request)
+    sdk_error.__cause__ = httpx.ReadTimeout("read timed out")
+
+    error = ProviderError.from_exception(sdk_error)
+    failure = error.diagnostic(retryable=True)
+    assert failure.error_type == "APITimeoutError"
+    assert failure.cause_type == "ReadTimeout"
+    assert failure.status_code is None
+    assert failure.provider_code is None
+    assert failure.retryable is True
+
+
+def test_from_exception_preserves_http_status_and_provider_code():
+    import openai
+
+    request = httpx.Request("POST", "https://example.test")
+    body = {"error": {"code": "rate_limit_exceeded", "message": "slow down"}}
+    response = httpx.Response(429, request=request, json=body)
+    error = ProviderError.from_exception(openai.RateLimitError("slow down", response=response, body=body))
+    failure = error.diagnostic()
+    assert failure.error_type == "RateLimitError"
+    assert failure.status_code == 429
+    assert failure.provider_code == "rate_limit_exceeded"
+
+
+def test_http_503_status_is_preserved():
+    request = httpx.Request("POST", "https://example.test")
+    response = httpx.Response(503, request=request)
+    with pytest.raises(httpx.HTTPStatusError) as failure:
+        response.raise_for_status()
+    error = ProviderError.from_exception(failure.value)
+    assert error.diagnostic().status_code == 503
+
+
+def test_error_summary_is_redacted_and_bounded():
+    message = (
+        "Authorization: Bearer sk-supersecret api_key=abc123 password=hunter2\n"
+        "token=plain-secret " + "x" * 2000
+    )
+    failure = ProviderError.from_exception(ValueError(message)).diagnostic(retryable=False)
+    assert "supersecret" not in failure.message
+    assert "abc123" not in failure.message
+    assert "hunter2" not in failure.message
+    assert "plain-secret" not in failure.message
+    assert "\n" not in failure.message
+    assert len(failure.message) <= 512

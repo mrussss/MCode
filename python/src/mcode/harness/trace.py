@@ -11,6 +11,7 @@ from time import perf_counter
 from typing import TextIO
 from uuid import UUID
 
+from my_agent_llm.events import sanitize_error_message
 from my_agent_llm.models import TurnOutcome
 
 from mcode.core.events import (
@@ -111,6 +112,8 @@ class RunTracer:
                 run.write(
                     "run_finished", duration_ms=duration, iterations=event.iterations,
                     stop_reason=_stop_reason(event.stop_reason), error_code=event.error_code,
+                    error_type=event.error_code,
+                    error=sanitize_error_message(event.error) if event.error else None,
                 )
                 run.write(
                     "run_summary", duration_ms=duration, iterations=event.iterations, model_attempts=run.model_attempts,
@@ -127,11 +130,17 @@ class RunTracer:
                 usage = {key: count for key, count in event.usage if isinstance(key, str) and type(count) is int}
                 run.usage.update(usage)
                 run.attempt_statuses[event.status] += 1
+                failure = event.failure
+                diagnostics = {} if failure is None else {
+                    "error_type": failure.error_type, "cause_type": failure.cause_type,
+                    "status_code": failure.status_code, "provider_code": failure.provider_code,
+                    "retryable": failure.retryable, "error_summary": failure.message,
+                }
                 run.write(
                     "model_attempt_ended", attempt_id=event.attempt_id, status=event.status,
                     stop_reason=_stop_reason(event.stop_reason),
                     attempt_elapsed_ms=_elapsed(run.attempts.pop(event.attempt_id, None), now),
-                    usage=usage,
+                    usage=usage, **diagnostics,
                 )
             case ToolCallStart():
                 run.tools[event.tool_call_id] = now
@@ -170,10 +179,14 @@ class RunTracer:
             case AutoRetryStart():
                 run.write(
                     "retry_started", attempt=event.attempt, max_attempts=event.max_attempts, delay_ms=event.delay_ms,
+                    error_message=sanitize_error_message(event.error_message),
                 )
             case AutoRetryEnd():
                 run.retries += event.attempt
-                run.write("retry_ended", attempt=event.attempt, success=event.success, failed=not event.success)
+                run.write(
+                    "retry_ended", attempt=event.attempt, success=event.success, failed=not event.success,
+                    final_error=sanitize_error_message(event.final_error) if event.final_error else None,
+                )
 
     def _disable(self, error: Exception) -> None:
         if not self._failed:
