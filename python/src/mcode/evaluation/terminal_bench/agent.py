@@ -26,14 +26,6 @@ from .tools import HarborToolRegistry
 _MODEL = "deepseek/deepseek-flash"
 _OUTPUT_TOKENS = 65_536
 _SDK_TIMEOUT_SECONDS = 120
-_ALTERNATE_ROUTE_EXCLUSIONS = {
-    "break-filter-js-from-html",
-    "crack-7z-hash",
-    "feal-differential-cryptanalysis",
-    "feal-linear-cryptanalysis",
-    "model-extraction-relu-logits",
-    "vulnerable-secret",
-}
 _TASK_SCOPE = json.loads(Path(__file__).with_name("task_scope.json").read_text(encoding="utf-8"))["tasks"]
 _RETRY_POLICY = AutoRetryPolicy(max_retries=3, base_delay_ms=2000, max_delay_ms=60000, jitter=0.2)
 
@@ -112,8 +104,6 @@ class MCodeHarborAgent(BaseAgent):
                 or pinned["image"] != environment.task_env_config.docker_image
             ):
                 raise ValueError("Expected the pinned Terminal-Bench 2.1 Docker task, instruction and image")
-            if os.environ.get("MCODE_WIRE_MODEL") and task in _ALTERNATE_ROUTE_EXCLUSIONS:
-                raise ValueError(f"Task is outside the reviewed alternate-route scope: {task}")
             config, window = self._config()
             model = f"{config.provider}/{config.model}"
             result = await environment.exec("pwd", timeout_sec=8)

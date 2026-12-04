@@ -4,7 +4,7 @@
 
 宿主以环境变量选择一条线路。官方线路使用 `MCODE_API_KEY` 或 `DEEPSEEK_API_KEY`，默认端点为 `https://api.deepseek.com`，默认模型为 `deepseek-flash`。如从备用线路切回，清空 `MCODE_WIRE_MODEL` 并重新加载对应的宿主端点和凭据。
 
-备用线路显式提供 `MCODE_BASE_URL`、`MCODE_API_KEY` 和 `MCODE_WIRE_MODEL`。最后一个变量是 API 接收的原样模型 ID，例如百炼的 `deepseek-v4.1-flash-1017`。备用线路要求独立的宿主凭据和 HTTPS 端点，限于已复审的任务范围。模型 ID 进入 MCode 指标，凭据留在宿主。SDK 超时、SDK 和 Agent 重试策略、Trace 及 Usage 统计沿用既有实现。两条线路独立记录，运行过程中不自动切换。
+备用线路显式提供 `MCODE_BASE_URL`、`MCODE_API_KEY` 和 `MCODE_WIRE_MODEL`。最后一个变量是 API 接收的原样模型 ID，例如百炼的 `deepseek-v4.1-flash-1017`。备用线路要求独立的宿主凭据和 HTTPS 端点，任务范围与官方线路一致，覆盖全部 89 项已复审任务。模型 ID 进入 MCode 指标，凭据留在宿主。SDK 超时、SDK 和 Agent 重试策略、Trace 及 Usage 统计沿用既有实现。两条线路独立记录，运行过程中不自动切换。
 
 ### 正式百炼线路单题验收
 
@@ -35,6 +35,8 @@ GitHub `main` 的运行提交为 `95cd2c2b148c4a3075c4d582073c838bf65d3098`。�
 | DeepSeek 连通性 | 带认证的直连 `GET /models` 曾返回 HTTP 200 并列出 `deepseek-flash`。后续 OpenAI SDK 探针再次报 `APITimeoutError / ConnectTimeout`，连通性间歇波动。 |
 | 官方线路单题冒烟 | `kv-store-grpc`，提交 `08a2f9c`。11 次模型尝试、6 次 Agent 重试、6 次 Provider 连接超时、4 次成功提交、5 次成功工具调用。900 秒 Agent 超时后，官方 Verifier 产出有效奖励 0.0。MCode 状态为 `cancelled`，Harbor 记录 `AgentTimeoutError`，Trace 完整，7 次尝试缺 Usage。 |
 | 百炼备用线路 | 带认证模型列表返回 HTTP 200。百炼公布的固定型号 `deepseek-v4.1-flash-1017` 完成 `kv-store-grpc` 冒烟，官方 Verifier 奖励 **1.0**，Harbor 无异常，MCode 状态为 `completed`。16 次模型尝试、2 次重试、16 次工具调用，Trial 耗时 359.18 秒，Trace 完整。两次连接超时的 Usage 缺失，89,588 Token 为已知小计。 |
+
+两条线路现在共享同一份 Adapter 许可范围：`_TASK_SCOPE` 是唯一任务门禁，不再为备用线路保留额外的六项排除。单次 Job 在启动时通过宿主环境变量固定一条线路，两条线路均可运行相同的 89 项任务。本次改动后的完整 Python 回归为 **319 项通过**。
 
 单题结果保存在宿主的 `~/mcode-terminal-bench-2.1/final-smoke.vzuXp4/jobs/kv-store-grpc`（官方线路，Trial `kv-store-grpc__2S7ug4p`）及 `~/mcode-terminal-bench-2.1/backup-smoke.2XkR5U/jobs/kv-store-grpc-bailian`（百炼线路，Trial `kv-store-grpc__Hsif4gN`）。备用冒烟从 `16670cd` 的独立工作树启动，仅在该工作树覆盖请求和指标中的模型 ID，改动记录在该次运行目录的 `runtime-model-override.diff`。其余执行参数沿用封版。备用端点、模型与凭据存于宿主 `~/.config/mcode/tb21-bailian.env`（权限 0600）。主线路配置保持冻结，备用结果单独记账。
 

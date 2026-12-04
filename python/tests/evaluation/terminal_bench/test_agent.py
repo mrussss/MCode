@@ -282,6 +282,28 @@ def test_formal_scope_matches_all_pinned_tasks_and_harbor_filter():
     assert {task.get_name() for task in dataset._filter_task_ids(ids)} == allowed
 
 
+def test_alternate_route_covers_all_reviewed_tasks(tmp_path, monkeypatch, isolated):
+    task = "vulnerable-secret"
+    instruction = "Exercise the alternate-route fixture."
+    image = f"alexgshaw/{task}:20251031"
+    monkeypatch.setitem(adapter._TASK_SCOPE, task, {
+        "instruction_sha256": hashlib.sha256(instruction.encode()).hexdigest(), "image": image,
+    })
+    isolated.environment_name = task
+    isolated.task_env_config = SimpleNamespace(docker_image=image)
+    monkeypatch.setenv("MCODE_WIRE_MODEL", "deepseek-v4.1-flash-1017")
+    monkeypatch.setenv("MCODE_BASE_URL", "https://provider.example.test/compatible-mode/v1")
+
+    def fail_config(self):
+        raise RuntimeError("config reached")
+
+    monkeypatch.setattr(adapter.MCodeHarborAgent, "_config", fail_config)
+    agent = adapter.MCodeHarborAgent(logs_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="config reached"):
+        asyncio.run(agent.run(instruction, isolated, AgentContext()))
+    isolated.exec.assert_not_called()
+
+
 def test_alternate_route_requires_its_own_endpoint_and_host_key(tmp_path, monkeypatch, isolated):
     agent = adapter.MCodeHarborAgent(logs_dir=tmp_path)
     monkeypatch.setenv("MCODE_WIRE_MODEL", "workspace/model")
