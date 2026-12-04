@@ -23,9 +23,8 @@ def test_compaction_follows_entry_paths_across_restarts(tmp_path):
     async def exercise():
         calls = []
 
-        async def summarize(messages, output_tokens):
+        async def summarize(messages):
             calls.append(json.loads(messages[1]["content"]))
-            assert output_tokens == 90
             return json.dumps({key: "earlier fact" for key in SUMMARY_FIELDS})
 
         manager = ContextManager(summarizer=summarize)
@@ -67,7 +66,7 @@ def test_compaction_follows_entry_paths_across_restarts(tmp_path):
 @pytest.mark.parametrize("failure", ["malformed", "provider_error"])
 def test_bad_summary_never_persists(tmp_path, failure):
     async def exercise():
-        async def summarize(messages, output_tokens):
+        async def summarize(messages):
             if failure == "provider_error":
                 raise RuntimeError("Injected summary model failure")
             return "{}"
@@ -87,7 +86,7 @@ def test_bad_summary_never_persists(tmp_path, failure):
 
 def test_persistence_failure_cannot_publish_a_compacted_view(tmp_path, monkeypatch):
     async def exercise():
-        async def summarize(messages, output_tokens):
+        async def summarize(messages):
             return json.dumps({key: "earlier fact" for key in SUMMARY_FIELDS})
 
         async def fail(*args, **kwargs):
@@ -111,7 +110,7 @@ def test_unknown_tool_result_survives_compaction_and_reopen(tmp_path):
     from dataclasses import replace
 
     async def exercise():
-        async def summarize(messages, output_tokens):
+        async def summarize(messages):
             return json.dumps({key: "summary intentionally omits tool outcomes" for key in SUMMARY_FIELDS})
 
         manager = ContextManager(summarizer=summarize)

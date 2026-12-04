@@ -74,8 +74,7 @@ def from_snapshot(snapshot, window, output, model="offline-extractive"):
 
 
 def summary_request(query):
-    return replace(query, messages=[], system_prompt="", developer_prompt="", tool_schemas=[],
-                   max_output_tokens=min(query.max_output_tokens, 1200))
+    return replace(query, messages=[], system_prompt="", developer_prompt="", tool_schemas=[])
 
 
 class Backend:
@@ -116,9 +115,9 @@ class Recorder:
         self.calls = []
         self.histories = []
 
-    async def structured(self, messages, output):
+    async def structured(self, messages):
         payload = json.loads(messages[1]["content"])
-        return await self.submit(messages, output, payload["history"], payload["previous_summary"], True)
+        return await self.submit(messages, self.query.max_output_tokens, payload["history"], payload["previous_summary"], True)
 
     async def submit(self, messages, output, history, previous, structured):
         estimate = self.manager.estimator.estimate(self.query, messages)
@@ -341,7 +340,7 @@ async def summary_comparison(backend):
                 recorder = Recorder(manager, query, backend)
                 start = perf_counter()
                 if group == "single":
-                    summary = json.loads(await recorder.structured(_summary_payload(history, None), OUTPUT_A))
+                    summary = json.loads(await recorder.structured(_summary_payload(history, None)))
                 elif group == "batch":
                     summary = await summarize(query, history, None, recorder.structured, manager.estimator, manager.budget)
                 else:

@@ -10,10 +10,11 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
-from my_agent_llm import LLM, Message, MessageContent
+from my_agent_llm import LLM, Message, MessageContent, TurnOutcome
 
 from mcode.context import ContextManager, ContextRequest
 from mcode.context.bridge import instruction
+from mcode.context.errors import CompactionValidationError
 from mcode.core.callbacks import PreparedRequest, RequestInfo
 from mcode.core.cancellation import CancellationToken, RunCancelled
 from mcode.core.events import AgentEnd, AgentStart, CompactionRequest, ContextCompacted, ContextWarning, Event
@@ -309,7 +310,7 @@ class Harness:
 
         summary_attempt = 0
 
-        async def summarize(messages: list[dict], output_tokens: int) -> str:
+        async def summarize(messages: list[dict]) -> str:
             nonlocal summary_attempt
             assert isinstance(self._provider, LLM)
             inputs = [Message.model_validate(message) for message in messages]
@@ -319,15 +320,21 @@ class Harness:
             attempt_id = summary_attempt
             await self._notify(CompactionRequest(attempt_id, "started"), observers, delivery)
             try:
-                response = await self._provider.achat(inputs, tools=[], max_tokens=output_tokens)
+                response = await self._provider.achat(inputs, tools=[], max_tokens=None)
             except (asyncio.CancelledError, RunCancelled):
                 await self._notify(CompactionRequest(attempt_id, "cancelled"), observers, delivery)
                 raise
             except Exception:
                 await self._notify(CompactionRequest(attempt_id, "failed"), observers, delivery)
                 raise
-            self.context.estimator.calibrate(request, response.usage, chars)
             usage = tuple((response.usage or {}).items())
+            outcome = response.outcome
+            if outcome != TurnOutcome.COMPLETED:
+                await self._notify(CompactionRequest(attempt_id, "failed", usage), observers, delivery)
+                if outcome == TurnOutcome.LENGTH:
+                    raise CompactionValidationError("The summary model output was truncated")
+                raise CompactionValidationError(f"The summary model stopped with {outcome.value}")
+            self.context.estimator.calibrate(request, response.usage, chars)
             await self._notify(CompactionRequest(attempt_id, "completed", usage), observers, delivery)
             return response.content
 

@@ -43,7 +43,7 @@ def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, w
         prepare = ContextManager.prepare
         async def inject_summary(self, request, *, summarizer=None, **kwargs):
             if not summary_requests:
-                assert await summarizer([{"role": "user", "content": "Summarize fixture"}], 1200) == "summary"
+                assert await summarizer([{"role": "user", "content": "Summarize fixture"}]) == "summary"
             return await prepare(self, request, summarizer=summarizer, **kwargs)
         monkeypatch.setattr(ContextManager, "prepare", inject_summary)
 

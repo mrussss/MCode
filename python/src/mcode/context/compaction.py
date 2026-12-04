@@ -10,7 +10,7 @@ from .errors import CompactionError, CompactionValidationError, ContextBudgetExc
 from .estimator import TokenEstimator
 from .models import ContextRequest
 
-type Summarizer = Callable[[list[dict], int], Awaitable[str]]
+type Summarizer = Callable[[list[dict]], Awaitable[str]]
 
 PROMPT_VERSION = "structured-v2"
 _UNKNOWN_PREFIX = "[Unconfirmed tool call] "
@@ -89,7 +89,6 @@ async def summarize(
     previous_facts = previous["critical_context"] if previous is not None else None
     summary_request = replace(
         request, messages=[], system_prompt="", developer_prompt="", tool_schemas=[],
-        max_output_tokens=min(request.max_output_tokens, 1200),
     )
     budget, _ = policy.resolve(summary_request)
 
@@ -98,7 +97,7 @@ async def summarize(
 
     async def submit(items: list[ContextMessage]) -> dict[str, str]:
         try:
-            text = (await summarizer(_summary_payload(items, previous), summary_request.max_output_tokens)).strip()
+            text = (await summarizer(_summary_payload(items, previous))).strip()
             if text.startswith("```") and text.endswith("```") and "\n" in text:
                 text = text.split("\n", 1)[1][:-3].strip()
             return validate_summary(json.loads(text))

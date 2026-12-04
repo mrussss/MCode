@@ -424,12 +424,13 @@ async def scenario(ledger, root, case, stress=False):
                      "single_untrimmed_full_summary_input_estimate": est(_summary_payload(source, None))}
             record["checkpoints"].append(stage)
 
-            async def callback(payload, output):
-                assert output == SUMMARY_OUTPUT
+            async def callback(payload):
                 content, call = await ledger.call(case.name, checkpoint, "json", "summary", payload, ledger.summary_output)
                 chunks.append(payload)
                 calls.append(call["call"])
                 times.append(call["api_elapsed_ms"])
+                if call["status"] != "ok":
+                    raise CompactionError("The summary model response was incomplete")
                 return content
 
             t = perf_counter()

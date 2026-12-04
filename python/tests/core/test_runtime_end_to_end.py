@@ -15,7 +15,7 @@ import openai
 
 from mcode.context import ContextManager
 from mcode.context.compaction import SUMMARY_FIELDS
-from mcode.core.events import ContextCompacted, MessageEnd
+from mcode.core.events import CompactionRequest, ContextCompacted, ContextWarning, MessageEnd
 from mcode.core.hooks import BeforeModelCallHook, HookRegistry, HookResult, ToolCallHook
 from mcode.core.tools.catalog import ToolRegistry, ToolResult, ToolSpec
 from mcode.harness.run import Harness, RunStatus
@@ -196,7 +196,7 @@ def test_summary_reopens_and_branches_keep_separate_records(tmp_path):
         summaries = iter(("first branch", "second branch"))
         events = []
 
-        async def summarize(messages, max_output_tokens):
+        async def summarize(messages):
             return json.dumps({key: next_label for key in SUMMARY_FIELDS})
 
         context = ContextManager(summarizer=summarize)
@@ -266,9 +266,11 @@ def test_terminal_is_durable_before_blocking_message_observer(tmp_path):
     asyncio.run(exercise())
 
 
-def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeypatch):
+def test_deepseek_summarizer_uses_default_output_budget_and_rejects_truncation(tmp_path, monkeypatch):
     requests = []
     calibrations = []
+    summary_reason = "stop"
+    events = []
     context = ContextManager()
     calibrate = context.estimator.calibrate
 
@@ -278,7 +280,7 @@ def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeyp
 
     monkeypatch.setattr(context.estimator, "calibrate", record_calibration)
 
-    def reply(request):
+    async def reply(request):
         body = json.loads(request.content)
         requests.append(body)
         if body.get("stream"):
@@ -288,16 +290,22 @@ def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeyp
             return httpx.Response(200, headers=response.headers,
                                   content=response.content.replace(b"data: [DONE]",
                                       f"data: {json.dumps(usage)}\n\ndata: [DONE]".encode()))
+        assert body["model"] == "deepseek-flash"
+        assert body["reasoning_effort"] == "high"
+        assert "max_tokens" not in body and "max_completion_tokens" not in body
         assert body["tools"] == []
         assert body["messages"][0]["role"] == "system"
         return httpx.Response(200, json={
             "id": "summary", "object": "chat.completion", "created": 1, "model": "test",
             "usage": {"prompt_tokens": 100, "completion_tokens": 1, "total_tokens": 101},
             "choices": [{
-                "index": 0, "finish_reason": "stop",
+                "index": 0, "finish_reason": summary_reason,
                 "message": {
                     "role": "assistant",
-                    "content": json.dumps({key: "saved fact" for key in SUMMARY_FIELDS}),
+                    "reasoning_content": "Think through the history",
+                    "content": json.dumps({
+                        key: "saved fact" if summary_reason == "stop" else "discarded fact" for key in SUMMARY_FIELDS
+                    }),
                 },
             }],
         })
@@ -308,25 +316,46 @@ def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeyp
     ))
 
     async def exercise():
+        nonlocal summary_reason
         async with await SessionStore(tmp_path).create() as session:
             await session.append_message({"role": "user", "content": "a " * 800}, commit_id="a")
             await session.append_message({"role": "assistant", "content": "b " * 350}, commit_id="b")
-            provider = LLM(Config(model="test", api_key="test", max_retries=0))
+            provider = LLM(Config(
+                provider="deepseek", model="deepseek-flash", api_key="test", base_url="http://mock.local",
+                reasoning_effort="high", max_tokens=2048, max_retries=0,
+            ))
             harness = Harness(provider, permission_gate=Allow(), context=context, context_window=1000, max_output_tokens=90)
             result = await harness.run(session=session, prompt="next")
             assert result.final_text == "continued"
             assert [entry.entry_type for entry in (await session.get_history()).entries].count("CompactionEntry") == 1
         assert len(requests) >= 2
-        assert all(body["max_tokens"] == 90 for body in requests)
+        assert all(body["max_tokens"] == 90 for body in requests if body.get("stream"))
         assert "saved fact" in requests[-1]["messages"][0]["content"]
         assert len(calibrations) == len(requests)
         for (provider_key, model, actual, chars), body in zip(calibrations, requests, strict=True):
             inputs = {"messages": body["messages"]}
             if body.get("tools"):
                 inputs["tools"] = body["tools"]
-            assert (provider_key, model) == ("openai", "test")
+            assert (provider_key, model) == ("deepseek", "deepseek-flash")
             assert actual == (80 if body.get("stream") else 100)
             assert chars == len(json.dumps(inputs, ensure_ascii=False, separators=(",", ":")))
+
+        async with await SessionStore(tmp_path).open(session.session_id) as reopened:
+            before = await reopened.get_history()
+            existing = [entry for entry in before.entries if entry.entry_type == "CompactionEntry"]
+            await reopened.append_message({"role": "user", "content": "c " * 600}, commit_id="c")
+            await reopened.append_message({"role": "assistant", "content": "d " * 300}, commit_id="d")
+            summary_reason = "length"
+            result = await harness.run(session=reopened, prompt="retry compaction", on_event=events.append)
+            assert result.final_text == "continued"
+            after = await reopened.get_history()
+            assert [entry for entry in after.entries if entry.entry_type == "CompactionEntry"] == existing
+            attempts = [event for event in events if isinstance(event, CompactionRequest)]
+            assert [event.status for event in attempts] == ["started", "failed"]
+            assert dict(attempts[-1].usage)["completion_tokens"] == 1
+            assert any(isinstance(event, ContextWarning) and "truncated" in event.message for event in events)
+            assert "saved fact" in requests[-1]["messages"][0]["content"]
+            assert "discarded fact" not in json.dumps(requests[-1]["messages"])
 
     asyncio.run(exercise())
 

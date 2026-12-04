@@ -53,6 +53,9 @@ class LLM:
             opts.setdefault("temperature", self.config.temperature)
         if self.config.max_tokens is not None:
             opts.setdefault("max_tokens", self.config.max_tokens)
+        # 显式传入 None 时使用 Provider 默认值，包括要求该字段的 Provider。
+        if opts.get("max_tokens") is None:
+            opts.pop("max_tokens", None)
         if self.config.provider == "deepseek" and self.config.reasoning_effort is not None:
             opts.setdefault("reasoning_effort", self.config.reasoning_effort)
         return opts

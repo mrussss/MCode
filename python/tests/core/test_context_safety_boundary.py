@@ -64,8 +64,8 @@ def test_soft_boundary_and_post_compaction_target(tmp_path, actual, rate, compac
     history = [text("user", ""), text("assistant", "complete"), text("user", "next step")]
     calls = []
 
-    async def summarize(messages, output):
-        calls.append((messages, output))
+    async def summarize(messages):
+        calls.append(messages)
         return json.dumps(dict.fromkeys(SUMMARY_FIELDS, "Prior decisions preserved."))
 
     async def exercise():
@@ -90,8 +90,8 @@ def test_soft_boundary_and_post_compaction_target(tmp_path, actual, rate, compac
         assert bool(calls) == view.compacted
         if calls:
             assert usage(manager.estimator, query, view.messages, rate) <= TARGET
-            for messages, output in calls:
-                assert usage(manager.estimator, request(messages), messages, rate) + output + 500 <= WINDOW
+            for messages in calls:
+                assert usage(manager.estimator, request(messages), messages, rate) <= view.budget.input_budget
 
     asyncio.run(exercise())
 
