@@ -1,6 +1,24 @@
 # Terminal-Bench 2.1 正式评测封版验收
 
-## 正式启动前收尾
+## 89 项配置复核
+
+提交 `16670cdf5d5a56e22e4bb9780d1557ca215b542e` 将 Harbor YAML 与 Adapter 清单的配置范围改为全部 89 项。本节记录该配置的元数据预检和本地回归结果。下文 83 项为历史验收范围和当时的 Pass@1 口径。
+
+| 检查 | 结果 |
+| --- | --- |
+| Harbor 0.27.0 在线预检 | 通过。对 Harbor Hub 直连并启用随包价格表后，原生命令返回 `Dry run OK — 89 trial(s); nothing was run.`。 |
+| 任务包与 Trial 配置 | 在线解析的 89 个任务包摘要与仓库清单一致。使用本地官方任务定义生成并检查了 89 项 Trial 配置，无警告。89 个本地镜像的 ID、RepoDigest、平台与层数再次一致。 |
+| 完整 Python 回归 | `16670cd` 上本地执行 `.venv/bin/pytest -q`（工作目录为 `python/`），**316 项通过**。 |
+| DeepSeek 连通性 | 带认证的直连 `GET /models` 曾返回 HTTP 200 并列出 `deepseek-flash`。后续 OpenAI SDK 探针再次报 `APITimeoutError / ConnectTimeout`，连通性间歇波动。 |
+| 官方线路单题冒烟 | `kv-store-grpc`，提交 `08a2f9c`。11 次模型尝试、6 次 Agent 重试、6 次 Provider 连接超时、4 次成功提交、5 次成功工具调用。900 秒 Agent 超时后，官方 Verifier 产出有效奖励 0.0。MCode 状态为 `cancelled`，Harbor 记录 `AgentTimeoutError`，Trace 完整，7 次尝试缺 Usage。 |
+| 百炼备用线路 | 带认证模型列表返回 HTTP 200。百炼公布的固定型号 `deepseek-v4.1-flash-1017` 完成 `kv-store-grpc` 冒烟，官方 Verifier 奖励 **1.0**，Harbor 无异常，MCode 状态为 `completed`。16 次模型尝试、2 次重试、16 次工具调用，Trial 耗时 359.18 秒，Trace 完整。两次连接超时的 Usage 缺失，89,588 Token 为已知小计。 |
+
+单题结果保存在宿主的 `~/mcode-terminal-bench-2.1/final-smoke.vzuXp4/jobs/kv-store-grpc`（官方线路，Trial `kv-store-grpc__2S7ug4p`）及 `~/mcode-terminal-bench-2.1/backup-smoke.2XkR5U/jobs/kv-store-grpc-bailian`（百炼线路，Trial `kv-store-grpc__Hsif4gN`）。备用冒烟从 `16670cd` 的独立工作树启动，仅在该工作树覆盖请求和指标中的模型 ID，改动记录在该次运行目录的 `runtime-model-override.diff`。其余执行参数沿用封版。备用端点、模型与凭据存于宿主 `~/.config/mcode/tb21-bailian.env`（权限 0600）。主线路配置保持冻结，备用结果单独记账。
+
+在线预检只加载了官方数据集元数据和 Trial 配置。89 项正式评测未启动，也没有产出 89 项成绩。涉及自动化漏洞绕过或利用的任务仅做元数据校验。
+
+
+## 83 项配置的启动前收尾（历史）
 
 | 项目 | 验收结果 |
 | --- | --- |
@@ -11,7 +29,7 @@
 | 历史复验归档 | Scheme 和 KV Store 的既有 120 秒结果补档，两题官方奖励均为 1.0，Agent 均正常结束。见 [历史报告与证据](05_terminal_bench_adapter_validation.md#8-真实模型结果)。 |
 | 正式配置 | 固定 83 项题单、DeepSeek 官方端点、单 Trial 并发、超时与重试参数、结果目录和恢复规则。见本报告下方启动命令。 |
 
-封版运行代码与已验收的 `822147929bac8976ed56ac532a88a20134c83c35` 相同，本次收尾提交只更新文档和证据。正式评测实际使用的 Checkout 由本报告最后一次修改所在提交标识，并记录到每个 Job 的外层结果目录。启动条件仍包括模型端点可达及宿主凭据验证成功。
+83 项收尾提交 `08a2f9c073bac6e6a50f63cf49068ed5d28d964f` 沿用此前已验收的运行代码。该历史检查时，DeepSeek 端点连通性与宿主凭据验证仍待完成。
 
 ## 范围复审，83 项纳入
 
@@ -89,9 +107,9 @@ Bash 前台继续限制为 120 秒。评测 Prompt 建议长任务交给后台�
 
 确认并修复了诊断过滤结果会影响永久错误比较的问题。未确认有其他新增的代码阻塞。在线 `--dry-run` 完成配置和 Agent 解析后出现外部模型价格表下载超时，等待约 4 分钟后中止，未获得在线数据源解析结果。实际模型端点、真实 77 项任务结果、正式 Job 的中断恢复未在本次执行。保留当前架构取舍，包括串行 Trial、120 秒前台限制、工具输出限长和正则回退。Retry-After 沿用当前数值秒及毫秒解析方式，超过 60 秒即结束该重试序列。Usage 缺失时保留缺失计数及可知小计。API 费用由实际账单核算。
 
-## 正式启动与恢复
+## 83 项封版参数与恢复规则（历史）
 
-从本报告所在的封版提交运行。可用 `git log -1 --format=%H -- docs/reports/06_terminal_bench_release_acceptance.md` 查出该提交。全轮固定 Checkout、题目范围、模型、端点和参数。启动前确认 DeepSeek 连通性，并在宿主环境设置 `MCODE_API_KEY` 或 `DEEPSEEK_API_KEY`。保留同一套镜像标签到本地 ID 的映射。
+历史 83 项配置固定在 `08a2f9c073bac6e6a50f63cf49068ed5d28d964f`。结果对照应记录实际 Checkout、题目范围、模型、端点和镜像映射。
 
 | 配置 | 值 |
 | --- | --- |
@@ -104,35 +122,6 @@ Bash 前台继续限制为 120 秒。评测 Prompt 建议长任务交给后台�
 | Harbor | Pass@1、并发 1、0 次 Trial 自动重试、Docker |
 | 超时 | 倍率 1.0。许可任务官方 Agent 为 600–12,000 秒，Verifier 为 360–12,000 秒，环境构建为 600 秒。60 秒是本轮单次重试等待预算。 |
 
-以下命令由操作者在正式开始时执行。
+历史配置的 Job 根目录为 `$HOME/mcode-terminal-bench-2.1/formal`。保存 Job `config.json`、`lock.json`、`result.json`，以及各 Trial 的 `result.json`、Verifier 日志和 `agent/mcode/` 下的 Trace、Session、`metrics.json`、`final_output.txt`。历史 Pass@1 范围为 83 项，另有 6 项未评测。
 
-```bash
-cd python
-umask 077
-export MCODE_CONTEXT_WINDOW=1000000
-export MCODE_BASE_URL=https://api.deepseek.com
-export LITELLM_LOCAL_MODEL_COST_MAP=True
-job_name="mcode-pass1-$(date -u +%Y%m%dT%H%M%SZ)"
-jobs_dir="$HOME/mcode-terminal-bench-2.1/formal"
-mkdir -p "$jobs_dir"
-git rev-parse HEAD > "$jobs_dir/$job_name.commit.txt"
-PYTHONPATH=src uv run --locked --group eval harbor jobs start \
-  --config terminal-bench-2.1.yaml \
-  --job-name "$job_name" \
-  --jobs-dir "$jobs_dir"
-```
-
-Job 目录为 `$HOME/mcode-terminal-bench-2.1/formal/$job_name`。保存 Job `config.json`、`lock.json`、`result.json`，以及各 Trial 的 `result.json`、Verifier 日志和 `agent/mcode/` 下的 Trace、Session、`metrics.json`、`final_output.txt`。当前 Pass@1 的范围为 83 项，同步报告 6 项未评测。
-
-中断后在同一封版提交与宿主配置下执行 Harbor 原生恢复。使用原 Job 目录，已写入可用结果的 Trial 由 Harbor 对账保留。尚无有效结果的 Trial 由 Harbor 补跑。若中断被保存为终态异常，保留原记录并如实报告，避免用错误过滤重跑覆盖 Pass@1 记录。
-
-```bash
-cd python
-export MCODE_CONTEXT_WINDOW=1000000
-export MCODE_BASE_URL=https://api.deepseek.com
-export LITELLM_LOCAL_MODEL_COST_MAP=True
-PYTHONPATH=src uv run --locked --group eval harbor jobs resume \
-  --job-path "$HOME/mcode-terminal-bench-2.1/formal/$job_name"
-```
-
-代码与参数已封版。模型端点连通性和凭据验证通过后再做一次端到端冒烟，随后才能开始正式评测。
+历史 Job 的中断恢复使用 Harbor 原生 `jobs resume` 和原 Job 目录，在同一 Checkout 与宿主配置下运行。已写入可用结果的 Trial 由 Harbor 对账保留。尚无有效结果的 Trial 由 Harbor 补跑。若中断已被保存为终态异常，保留原记录并如实报告。
