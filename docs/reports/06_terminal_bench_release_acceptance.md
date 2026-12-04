@@ -44,7 +44,13 @@ GitHub `main` 的运行提交为 `95cd2c2b148c4a3075c4d582073c838bf65d3098`。�
 
 ## 正式评测 Runner
 
-`python/scripts/terminal_bench_runner.py` 负责动态任务子集、单线路固定、启动前检查、Harbor 启动或恢复，以及 `run_manifest.json`、`cost_summary.json`、`task_results.csv`、`summary.md` 四个汇总文件的生成。Runner 不重新实现 Harbor，也不覆盖 Harbor 的 Job 和 Trial 原始产物。费用只按本地价格表估算，缺失 Usage 单独计数，不能作为供应商实际账单。
+`python/scripts/terminal_bench_runner.py` 负责动态任务子集、单线路固定、启动前检查、Harbor 启动或恢复，以及 `run_manifest.json`、`cost_summary.json`、`task_results.csv`、`summary.md` 四个汇总文件的生成。Runner 不重新实现 Harbor，也不覆盖 Harbor 的 Job 和 Trial 原始产物。
+
+启动前检查使用 `task_resources.json` 中 89 项任务的 CPU、内存和磁盘需求，按并发数计算资源上限并加入安全余量；Docker 可用内存、磁盘或资源元数据未知都会阻止启动。模型端点检查要求返回的模型列表包含本次线路的模型 ID，而不是只判断 HTTP 200。正式评测强制 `--attempts 1`，Pass@1 按每题最早 Trial 计算。
+
+首次运行在 Harbor 启动前先持久化 Manifest 到 `<jobs-dir>/.runner/`，记录线路、模型、端点、Git SHA、配置哈希和价格来源。恢复时 Runner 读取原始 Manifest，并在启动 Harbor 前拒绝线路、模型、端点或任务列表不一致的请求；原始身份不被覆盖，每次恢复追加到 `resume_history`。
+
+费用只按本地价格表估算，不能作为供应商实际账单。官方 DeepSeek 默认价只绑定 `https://api.deepseek.com`；百炼默认价只绑定 `deepseek-v4.1-flash-1017` 和北京地域，并同时记录人民币目录价、汇率和价格日期。Usage 不完整时，完整估算总价与成功任务费用为 `null`，另给出已知小计并标记 `cost_status: lower_bound`。
 
 使用方式、线路环境、费用参数和恢复流程见 [Terminal-Bench 2.1 正式 Runner](../terminal-bench-runner.md)。
 

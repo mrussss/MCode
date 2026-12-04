@@ -34,6 +34,7 @@ PYTHON_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = PYTHON_ROOT.parent
 DEFAULT_CONFIG = PYTHON_ROOT / "terminal-bench-2.1.yaml"
 SCOPE_PATH = PYTHON_ROOT / "src/mcode/evaluation/terminal_bench/task_scope.json"
+RESOURCES_PATH = PYTHON_ROOT / "src/mcode/evaluation/terminal_bench/task_resources.json"
 DEFAULT_JOBS_DIR = Path("~/mcode-terminal-bench-2.1/formal").expanduser()
 OFFICIAL_BASE_URL = "https://api.deepseek.com"
 BAILIAN_DEFAULT_MODEL = "deepseek-v4.1-flash-1017"
@@ -69,7 +70,12 @@ OFFICIAL_TARIFF = Tariff(cached_input=0.006, input=0.3, output=1.2)
 
 # Bailian's published peak rates for deepseek-v4.1-flash-1017 in the Beijing
 # region (华北2), which is the region of the configured evaluation endpoint.
+# The published list prices are CNY 0.04 / 2.00 / 8.00 per million tokens.
+# They are converted here at 7.07 CNY/USD and rounded to three decimals.
 # Peak rates are used so the estimate is conservative.
+BAILIAN_CNY_TARIFF = {"cached_input": 0.04, "input": 2.0, "output": 8.0}
+BAILIAN_USD_CNY_RATE = 7.07
+BAILIAN_PRICE_AS_OF = "2026-12-05"
 BAILIAN_TARIFF = Tariff(cached_input=0.006, input=0.283, output=1.131)
 
 
@@ -82,6 +88,8 @@ class Route:
     api_key: str
     env_overrides: dict[str, str | None]
     tariff: Tariff | None
+    tariff_source: str | None = None
+    tariff_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -147,6 +155,41 @@ def load_catalog(config_path: Path = DEFAULT_CONFIG, scope_path: Path = SCOPE_PA
     return config, names, scope
 
 
+def load_task_resources(path: Path = RESOURCES_PATH) -> dict[str, dict[str, Any]]:
+    """Load the reviewed per-task memory, storage and CPU requirements."""
+    doc = _load_json(path, default={})
+    tasks = doc.get("tasks") if isinstance(doc, dict) else None
+    if not isinstance(tasks, dict):
+        raise RunnerError(f"Could not read task resources from {path}")
+    return {
+        str(name): entry for name, entry in tasks.items()
+        if isinstance(entry, dict)
+    }
+
+
+def resource_requirement(
+    tasks: list[str], resources: dict[str, dict[str, Any]], concurrency: int,
+) -> tuple[int, int]:
+    """Return (memory_mb, storage_mb) for the selected tasks and concurrency."""
+    missing = sorted(set(tasks) - set(resources))
+    if missing:
+        raise RunnerError(f"No resource metadata for tasks: {missing}")
+    for name in tasks:
+        entry = resources[name]
+        for field in ("memory_mb", "storage_mb", "cpus"):
+            value = entry.get(field)
+            if type(value) is not int or value <= 0:
+                raise RunnerError(f"Invalid {field} for task {name!r}: {value!r}")
+    memory = sorted(resources[name]["memory_mb"] for name in tasks)
+    storage = sorted(resources[name]["storage_mb"] for name in tasks)
+    if concurrency < 1:
+        raise RunnerError("--concurrency must be at least 1")
+    # Up to N trials may run at once; summing the N largest is conservative.
+    memory_required = sum(memory[-concurrency:]) if concurrency < len(memory) else sum(memory)
+    storage_required = sum(storage[-concurrency:]) if concurrency < len(storage) else sum(storage)
+    return memory_required, storage_required
+
+
 def tasks_from_job_config(config: dict[str, Any]) -> list[str]:
     datasets = config.get("datasets")
     if not isinstance(datasets, list) or not datasets or not isinstance(datasets[0], dict):
@@ -193,6 +236,30 @@ def _validate_https_endpoint(value: str) -> str:
     return value.rstrip("/")
 
 
+def _is_bailian_beijing_endpoint(base_url: str) -> bool:
+    """Match only the documented Beijing endpoints used by the built-in price."""
+    host = (urlsplit(base_url).hostname or "").lower()
+    return host == "dashscope.aliyuncs.com" or ".cn-beijing." in host
+
+
+def _default_tariff(provider: str, base_url: str, model: str) -> tuple[Tariff | None, str | None, str | None]:
+    """Return a tariff only when the model and endpoint match its price table."""
+    if provider == "deepseek" and base_url.rstrip("/") == OFFICIAL_BASE_URL:
+        return OFFICIAL_TARIFF, "builtin", "DeepSeek official peak price in USD per million tokens."
+    if (
+        provider == "bailian"
+        and model == BAILIAN_DEFAULT_MODEL
+        and _is_bailian_beijing_endpoint(base_url)
+    ):
+        return (
+            BAILIAN_TARIFF,
+            "builtin",
+            "Bailian Beijing peak list price: CNY 0.04 / 2.00 / 8.00 per million tokens, "
+            f"converted at {BAILIAN_USD_CNY_RATE} CNY/USD on {BAILIAN_PRICE_AS_OF}.",
+        )
+    return None, None, None
+
+
 def resolve_route(provider: str, environ: dict[str, str], price_args: dict[str, float | None]) -> Route:
     """Resolve exactly one provider route from the host environment."""
     overrides: dict[str, str | None] = {}
@@ -207,7 +274,6 @@ def resolve_route(provider: str, environ: dict[str, str], price_args: dict[str, 
         base_url = (environ.get("DEEPSEEK_BASE_URL") or OFFICIAL_BASE_URL).rstrip("/")
         model = "deepseek-flash"
         overrides.update({"MCODE_WIRE_MODEL": None, "MCODE_BASE_URL": None, "MCODE_API_KEY": api_key})
-        tariff = OFFICIAL_TARIFF
     elif provider == "bailian":
         base_url = environ.get("MCODE_BASE_URL", "")
         if not base_url:
@@ -222,10 +288,10 @@ def resolve_route(provider: str, environ: dict[str, str], price_args: dict[str, 
         overrides.update({
             "MCODE_WIRE_MODEL": model, "MCODE_BASE_URL": base_url, "MCODE_API_KEY": api_key,
         })
-        tariff = BAILIAN_TARIFF
     else:
         raise RunnerError(f"Unknown provider: {provider}")
 
+    tariff, tariff_source, tariff_note = _default_tariff(provider, base_url, model)
     values = (price_args.get("cached_input"), price_args.get("input"), price_args.get("output"))
     supplied = [value for value in values if value is not None]
     if supplied:
@@ -234,9 +300,17 @@ def resolve_route(provider: str, environ: dict[str, str], price_args: dict[str, 
         if any(value < 0 for value in supplied):
             raise RunnerError("Token prices cannot be negative")
         tariff = Tariff(*supplied)
+        tariff_source = "override"
+        tariff_note = "Explicit USD per million token prices supplied on the command line."
+    if tariff is None:
+        raise RunnerError(
+            "No built-in price matches this model and endpoint; set all three of "
+            "--cached-input-price, --input-price and --output-price"
+        )
     return Route(
         provider=provider, model=model, model_label=f"deepseek/{model}",
         base_url=base_url, api_key=api_key, env_overrides=overrides, tariff=tariff,
+        tariff_source=tariff_source, tariff_note=tariff_note,
     )
 
 
@@ -279,15 +353,45 @@ def _git_state(repo: Path) -> tuple[str, bool]:
         return f"unavailable: {exc}", True
 
 
-def _memory_available_gib() -> float | None:
+def _memory_info() -> dict[str, float | None]:
     try:
         fields = {}
         for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
             key, _, value = line.partition(":")
             fields[key] = int(value.split()[0]) if value.split() else 0
-        return fields.get("MemAvailable", 0) / 1024 / 1024
+        return {
+            "total_gib": fields.get("MemTotal", 0) / 1024 / 1024,
+            "available_gib": fields.get("MemAvailable", 0) / 1024 / 1024,
+            "swap_free_gib": fields.get("SwapFree", 0) / 1024 / 1024,
+        }
     except (OSError, ValueError):
+        return {"total_gib": None, "available_gib": None, "swap_free_gib": None}
+
+
+def _docker_memory_gib(docker: str) -> float | None:
+    try:
+        result = subprocess.run(
+            [docker, "info", "--format", "{{.MemTotal}}"],
+            capture_output=True, text=True, timeout=30,
+        )
+        if result.returncode != 0:
+            return None
+        return int(result.stdout.strip()) / 1024**3
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def _model_list_check(payload: Any, model: str, status_code: int) -> tuple[bool, str]:
+    items = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(items, list) or not items:
+        return False, f"HTTP {status_code}, model list is empty"
+    model_ids = {
+        str(item.get("id", "")).removeprefix("models/")
+        for item in items if isinstance(item, dict) and item.get("id")
+    }
+    if model not in model_ids:
+        return False, f"HTTP {status_code}, requested model {model!r} is not listed"
+    return True, f"HTTP {status_code}, model {model!r} listed among {len(model_ids)} model(s)"
 
 
 def _check_api(route: Route) -> Check:
@@ -300,20 +404,24 @@ def _check_api(route: Route) -> Check:
             )
             response.raise_for_status()
             payload = response.json()
-        models = payload.get("data", []) if isinstance(payload, dict) else []
-        return Check("api_connectivity", True, f"HTTP {response.status_code}, {len(models)} model(s)")
+        ok, detail = _model_list_check(payload, route.model, response.status_code)
+        return Check("api_connectivity", ok, detail)
     except Exception as exc:  # noqa: BLE001 - report the transport failure without leaking credentials
         return Check("api_connectivity", False, f"{type(exc).__name__}: {exc}")
 
 
 def preflight(
     *, repo: Path, jobs_dir: Path, tasks: list[str], catalog: list[str], route: Route,
-    check_api: bool,
+    resources: dict[str, dict[str, Any]], concurrency: int, check_api: bool,
 ) -> list[Check]:
     checks: list[Check] = []
     sha, dirty = _git_state(repo)
     checks.append(Check("git_sha", not sha.startswith("unavailable"), sha, critical=True))
     checks.append(Check("git_clean", not dirty, "dirty working tree" if dirty else "clean", critical=False))
+
+    memory_mb, storage_mb = resource_requirement(tasks, resources, concurrency)
+    memory_required = memory_mb / 1024 + 1.0
+    storage_required = storage_mb / 1024 + 5.0
 
     docker = shutil.which("docker")
     if not docker:
@@ -329,20 +437,42 @@ def preflight(
         else:
             ok = result.returncode == 0
             checks.append(Check("docker", ok, (result.stdout or result.stderr).strip()[:200]))
+        docker_memory = _docker_memory_gib(docker)
+        checks.append(Check(
+            "docker_memory",
+            docker_memory is not None and docker_memory >= memory_required,
+            "unknown" if docker_memory is None else (
+                f"{docker_memory:.2f} GiB total, {memory_required:.2f} GiB required "
+                "by selected tasks plus 1 GiB margin"
+            ),
+            critical=True,
+        ))
 
-    memory = _memory_available_gib()
-    checks.append(Check(
-        "memory", memory is None or memory >= 2.0,
-        "unknown" if memory is None else f"{memory:.2f} GiB available", critical=False,
-    ))
+    memory = _memory_info()
+    available = memory["available_gib"]
+    swap_free = memory["swap_free_gib"]
+    if available is None or swap_free is None:
+        checks.append(Check("memory", False, "available memory is unknown", critical=True))
+    else:
+        usable = available + swap_free
+        checks.append(Check(
+            "memory",
+            usable >= memory_required,
+            f"{usable:.2f} GiB available including swap, {memory_required:.2f} GiB required "
+            "by selected tasks plus 1 GiB margin",
+            critical=False,
+        ))
     try:
         free = shutil.disk_usage(jobs_dir).free / 1024**3
     except OSError as exc:
         free = None
         detail = str(exc)
     else:
-        detail = f"{free:.1f} GiB free"
-    checks.append(Check("disk", free is None or free >= 10.0, detail, critical=False))
+        detail = f"{free:.1f} GiB free, {storage_required:.1f} GiB required plus 5 GiB margin"
+    checks.append(Check(
+        "disk", free is not None and free >= storage_required, detail,
+        critical=True,
+    ))
 
     checks.append(Check(
         "task_scope", len(catalog) == 89 and len(tasks) == len(set(tasks)),
@@ -426,10 +556,19 @@ def trial_row(trial_dir: Path, tariff: Tariff | None) -> dict[str, Any]:
     duration = _duration_seconds(
         result.get("started_at"), result.get("finished_at"), metrics.get("duration_ms"),
     )
+    usage_complete = metrics.get("usage_complete")
+    usage_complete = usage_complete if isinstance(usage_complete, bool) else None
     cost = tariff.estimate(non_cached, cached, output) if tariff else None
+    if cost is None:
+        cost_kind = "unavailable"
+    elif usage_complete is True:
+        cost_kind = "complete"
+    else:
+        cost_kind = "lower_bound"
     return {
         "task": result.get("task_name") or trial_dir.name.split("__", 1)[0],
         "trial": result.get("trial_name") or trial_dir.name,
+        "started_at": result.get("started_at"),
         "reward": reward,
         "reward_valid": reward_valid,
         "passed": bool(reward is not None and reward_valid is not False and reward >= 1.0),
@@ -443,7 +582,9 @@ def trial_row(trial_dir: Path, tariff: Tariff | None) -> dict[str, Any]:
         "cache_read_tokens": cached,
         "output_tokens": output,
         "usage_missing_attempts": metrics.get("usage_missing_attempts"),
-        "usage_complete": metrics.get("usage_complete"),
+        "usage_complete": usage_complete,
+        "cost_kind": cost_kind,
+        "cost_is_lower_bound": cost_kind == "lower_bound",
         "estimated_cost_usd": cost,
         "trial_dir": str(trial_dir),
     }
@@ -454,55 +595,113 @@ def _sum_optional(values: list[Any]) -> int | float | None:
     return sum(numbers) if numbers else None
 
 
+def _first_trial_per_task(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the earliest trial per task so Pass@1 is not diluted by extra attempts."""
+    first: dict[str, dict[str, Any]] = {}
+    ordered = sorted(
+        rows,
+        key=lambda row: (str(row["task"]), str(row.get("started_at") or ""), str(row["trial"])),
+    )
+    for row in ordered:
+        first.setdefault(str(row["task"]), row)
+    return sorted(first.values(), key=lambda row: str(row["task"]))
+
+
 def aggregate(job_path: Path, tariff: Tariff | None) -> dict[str, Any]:
     trial_dirs = sorted(path.parent for path in job_path.glob("*/result.json") if path.parent != job_path)
     rows = [trial_row(path, tariff) for path in trial_dirs]
+    first_rows = _first_trial_per_task(rows)
     valid = [row for row in rows if row["reward"] is not None and row["reward_valid"] is not False]
     passed = [row for row in valid if row["passed"]]
+    valid_first = [
+        row for row in first_rows
+        if row["reward"] is not None and row["reward_valid"] is not False
+    ]
+    passed_first = [row for row in valid_first if row["passed"]]
     exceptions = Counter(row["exception_type"] for row in rows if row["exception_type"])
     missing_usage = sum(
         row["usage_missing_attempts"] for row in rows if type(row["usage_missing_attempts"]) is int
     )
-    total_cost = _sum_optional([row["estimated_cost_usd"] for row in rows])
-    success_cost = _sum_optional([row["estimated_cost_usd"] for row in passed])
+
+    complete_rows = [row for row in rows if row["cost_kind"] == "complete"]
+    complete_passed = [row for row in passed if row["cost_kind"] == "complete"]
+    all_complete = bool(rows) and len(complete_rows) == len(rows)
+    all_passed_complete = bool(passed) and len(complete_passed) == len(passed)
+    known_cost = _sum_optional([row["estimated_cost_usd"] for row in rows])
+    complete_cost = _sum_optional([row["estimated_cost_usd"] for row in complete_rows])
+    known_success_cost = _sum_optional([row["estimated_cost_usd"] for row in passed])
+    complete_success_cost = _sum_optional([row["estimated_cost_usd"] for row in complete_passed])
+    if known_cost is None:
+        cost_status = "unavailable"
+    elif all_complete:
+        cost_status = "complete"
+    else:
+        cost_status = "lower_bound"
+
     token_totals = {
         key: _sum_optional([row[key] for row in rows])
         for key in ("input_tokens_non_cached", "cache_read_tokens", "output_tokens")
     }
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": _utc_now(),
         "job_path": str(job_path),
         "n_trials": len(rows),
+        "n_tasks": len(first_rows),
+        "n_duplicate_trials": len(rows) - len(first_rows),
         "n_valid": len(valid),
         "n_passed": len(passed),
         "n_failed": len(valid) - len(passed),
         "n_invalid": len(rows) - len(valid),
+        "n_valid_first": len(valid_first),
+        "n_passed_first": len(passed_first),
+        "n_usage_complete": sum(row["usage_complete"] is True for row in rows),
         "n_usage_incomplete": sum(row["usage_complete"] is False for row in rows),
-        "pass_at_1": len(passed) / len(valid) if valid else None,
-        "mean_reward": _sum_optional([row["reward"] for row in valid]) / len(valid) if valid else None,
+        "n_usage_unknown": sum(row["usage_complete"] is None for row in rows),
+        "pass_at_1": len(passed_first) / len(valid_first) if valid_first else None,
+        "pass_at_1_basis": "first trial per task",
+        "mean_reward": (
+            _sum_optional([row["reward"] for row in valid_first]) / len(valid_first)
+            if valid_first else None
+        ),
         "exception_types": dict(exceptions),
         "token_totals": token_totals,
         "usage_missing_attempts": missing_usage,
         "cost_kind": "estimate",
-        "estimated_cost_usd": total_cost,
-        "successful_estimated_cost_usd": success_cost,
-        "estimated_cost_per_success_usd": success_cost / len(passed) if passed and success_cost is not None else None,
+        "cost_status": cost_status,
+        "cost_complete": all_complete,
+        "estimated_cost_usd": complete_cost if all_complete else None,
+        "known_cost_subtotal_usd": known_cost,
+        "complete_usage_cost_usd": complete_cost,
+        "successful_estimated_cost_usd": complete_success_cost if all_passed_complete else None,
+        "successful_known_cost_subtotal_usd": known_success_cost,
+        "complete_usage_successful_cost_usd": complete_success_cost,
+        "estimated_cost_per_success_usd": (
+            complete_success_cost / len(passed) if all_passed_complete and complete_success_cost is not None else None
+        ),
+        "known_cost_per_success_subtotal_usd": (
+            known_success_cost / len(passed) if passed and known_success_cost is not None else None
+        ),
         "actual_cost_usd": None,
         "tariff_usd_per_million": (
             {"cached_input": tariff.cached_input, "input": tariff.input, "output": tariff.output}
             if tariff else None
         ),
-        "cost_note": "Estimated from local token prices, not provider billing.",
+        "cost_note": (
+            "Estimated from local token prices, not provider billing. "
+            "estimated_cost_usd is null unless every trial has complete Usage; "
+            "known_cost_subtotal_usd is a lower bound when Usage is incomplete."
+        ),
         "tasks": rows,
     }
 
 
 CSV_FIELDS = [
-    "task", "trial", "passed", "reward", "reward_valid", "exception_type", "run_status",
+    "task", "trial", "started_at", "passed", "reward", "reward_valid", "exception_type", "run_status",
     "duration_seconds", "model_attempts", "retries", "tool_calls",
     "input_tokens_non_cached", "cache_read_tokens", "output_tokens",
-    "usage_missing_attempts", "usage_complete", "estimated_cost_usd", "trial_dir",
+    "usage_missing_attempts", "usage_complete", "cost_kind", "cost_is_lower_bound",
+    "estimated_cost_usd", "trial_dir",
 ]
 
 
@@ -542,23 +741,36 @@ def render_summary(manifest: dict[str, Any], result: dict[str, Any]) -> str:
         f"- Job: `{manifest.get('job_name')}`",
         f"- 线路: `{manifest.get('provider')}` / `{manifest.get('model')}`",
         f"- Git: `{manifest.get('git_sha')}`" + ("（工作区有改动）" if manifest.get("git_dirty") else ""),
-        f"- 任务数: {result.get('n_trials')}",
+        f"- Trial 数: {result.get('n_trials')}，按首次 Trial 计的任务数: {result.get('n_tasks')}，重复 Trial: {result.get('n_duplicate_trials')}",
         f"- 有效 Trial: {result.get('n_valid')}，通过: {result.get('n_passed')}，未通过: {result.get('n_failed')}，无效: {result.get('n_invalid')}",
-        f"- Pass@1: {_format(result.get('pass_at_1'), 4)}",
+        f"- 首 Trial 有效: {result.get('n_valid_first')}，首 Trial 通过: {result.get('n_passed_first')}",
+        f"- Pass@1: {_format(result.get('pass_at_1'), 4)}（每题首次 Trial）",
         f"- 平均 Reward: {_format(result.get('mean_reward'), 4)}",
         f"- Token：非缓存输入 {_format_int(tokens.get('input_tokens_non_cached'))}，缓存输入 {_format_int(tokens.get('cache_read_tokens'))}，输出 {_format_int(tokens.get('output_tokens'))}",
-        f"- 估算总费用: {_format(result.get('estimated_cost_usd'), 4)} USD",
-        f"- 成功任务估算费用: {_format(result.get('successful_estimated_cost_usd'), 4)} USD",
-        f"- 每次成功估算成本: {_format(result.get('estimated_cost_per_success_usd'), 4)} USD",
+        f"- 估算总费用（Usage 完整）: {_format(result.get('estimated_cost_usd'), 4)} USD",
+        f"- 已知费用小计（可能为下界）: {_format(result.get('known_cost_subtotal_usd'), 4)} USD",
+        f"- 成功任务估算费用（Usage 完整）: {_format(result.get('successful_estimated_cost_usd'), 4)} USD",
+        f"- 成功任务已知费用小计: {_format(result.get('successful_known_cost_subtotal_usd'), 4)} USD",
+        f"- 每次成功估算成本（Usage 完整）: {_format(result.get('estimated_cost_per_success_usd'), 4)} USD",
+        f"- 每次成功已知成本小计: {_format(result.get('known_cost_per_success_subtotal_usd'), 4)} USD",
+        f"- 费用口径: {result.get('cost_status')}",
         f"- 缺失 Usage 的模型请求: {result.get('usage_missing_attempts')}",
-        f"- Usage 不完整 Trial: {result.get('n_usage_incomplete')}",
+        f"- Usage 完整 / 不完整 / 未知 Trial: {result.get('n_usage_complete')} / {result.get('n_usage_incomplete')} / {result.get('n_usage_unknown')}",
         "",
     ]
+    if result.get("cost_status") != "complete":
+        lines.append(
+            "警告：并非所有 Trial 都有完整 Usage，`estimated_cost_usd` 等完整费用字段保持为空；"
+            "已知费用小计只是下界，不能当作完整成本。"
+        )
+        lines.append("")
     if tariff:
         lines.append(
             f"费用按每百万 Token 估算：缓存输入 {tariff['cached_input']}、非缓存输入 {tariff['input']}、"
             f"输出 {tariff['output']} USD。该金额不是供应商实际账单。"
         )
+        if manifest.get("tariff_source"):
+            lines.append(f"价格来源: {manifest.get('tariff_source')}。{manifest.get('tariff_note') or ''}")
     else:
         lines.append("未提供该线路的 Token 价格，费用保持为空；请用 `--input-price` 等参数补齐后再汇总。")
     lines.append("")
@@ -571,13 +783,16 @@ def render_summary(manifest: dict[str, Any], result: dict[str, Any]) -> str:
         lines.append("")
     lines.append("## 任务结果")
     lines.append("")
-    lines.append("| 任务 | Reward | 耗时(s) | 模型请求 | 重试 | 工具调用 | 估算费用 |")
+    lines.append("| 任务 | Reward | 耗时(s) | 模型请求 | 重试 | 工具调用 | 费用 |")
     lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for row in result["tasks"]:
+        cost = _format(row["estimated_cost_usd"], 4)
+        if row.get("cost_is_lower_bound"):
+            cost += "（下界）"
         lines.append(
             f"| `{row['task']}` | {_format(row['reward'], 3)} | {_format(row['duration_seconds'], 1)} | "
             f"{_format(row['model_attempts'])} | {_format(row['retries'])} | {_format(row['tool_calls'])} | "
-            f"{_format(row['estimated_cost_usd'], 4)} |"
+            f"{cost} |"
         )
     lines.append("")
     return "\n".join(lines)
@@ -601,20 +816,37 @@ def build_manifest(
     resume: bool,
 ) -> dict[str, Any]:
     sha, dirty = _git_state(REPO_ROOT)
+    generated_at = _utc_now()
     return {
-        "schema_version": 1,
-        "generated_at": _utc_now(),
+        "schema_version": 2,
+        "created_at": generated_at,
+        "generated_at": generated_at,
+        "updated_at": generated_at,
         "runner_sha256": _sha256(Path(__file__)),
         "harbor_version": _harbor_version(),
         "git_sha": sha,
         "git_dirty": dirty,
         "dry_run": dry_run,
         "resume": resume,
+        "resume_count": 0,
+        "resume_history": [],
         "provider": route.provider,
         "model": route.model,
         "model_label": route.model_label,
         "base_url": route.base_url,
         "credential_present": bool(route.api_key),
+        "tariff_source": route.tariff_source,
+        "tariff_note": route.tariff_note,
+        "tariff_usd_per_million": (
+            {"cached_input": route.tariff.cached_input, "input": route.tariff.input, "output": route.tariff.output}
+            if route.tariff else None
+        ),
+        "tariff_cny_per_million": (
+            dict(BAILIAN_CNY_TARIFF)
+            if route.provider == "bailian" and route.tariff_source == "builtin" else None
+        ),
+        "usd_cny_rate": BAILIAN_USD_CNY_RATE if route.provider == "bailian" else None,
+        "price_as_of": BAILIAN_PRICE_AS_OF if route.provider == "bailian" else None,
         "job_name": job_name,
         "job_path": str(job_path),
         "config_path": str(config_path),
@@ -627,6 +859,104 @@ def build_manifest(
         "n_attempts": attempts,
         "checks": [check.as_dict() for check in checks],
     }
+
+
+IMMUTABLE_MANIFEST_FIELDS = (
+    "provider", "model", "model_label", "base_url", "git_sha", "config_sha256",
+    "dataset", "dataset_ref", "tasks", "n_tasks", "job_name", "job_path",
+)
+
+
+def _original_manifest(job_path: Path, jobs_dir: Path) -> tuple[dict[str, Any] | None, Path | None]:
+    candidates = [
+        job_path / "run_manifest.json",
+        jobs_dir / ".runner" / f"{job_path.name}.manifest.json",
+    ]
+    for path in candidates:
+        data = _load_json(path, default=None)
+        if isinstance(data, dict):
+            return data, path
+    return None, None
+
+
+def validate_resume_manifest(
+    original: dict[str, Any], route: Route, tasks: list[str], source: Path | None,
+) -> None:
+    """Refuse to resume a job with a different model route or task set."""
+    label = f" ({source})" if source else ""
+    provider = original.get("provider")
+    model = original.get("model")
+    base_url = original.get("base_url")
+    if not provider or not model or not base_url:
+        raise RunnerError(f"Resume manifest has no route identity{label}; refusing to guess the original route")
+    if provider != route.provider:
+        raise RunnerError(
+            f"Resume route mismatch{label}: original provider={provider}, requested provider={route.provider}"
+        )
+    if model != route.model:
+        raise RunnerError(
+            f"Resume route mismatch{label}: original model={model}, requested model={route.model}"
+        )
+    if base_url.rstrip("/") != route.base_url.rstrip("/"):
+        raise RunnerError(
+            f"Resume route mismatch{label}: original base_url={base_url}, requested base_url={route.base_url}"
+        )
+    original_tasks = original.get("tasks")
+    if not isinstance(original_tasks, list) or original_tasks != tasks:
+        raise RunnerError(f"Resume task list differs from the original manifest{label}")
+
+
+def merge_resume_manifest(
+    original: dict[str, Any], current: dict[str, Any], checks: list[Check],
+) -> dict[str, Any]:
+    """Preserve initial identity and append exactly one recovery record."""
+    manifest = dict(current)
+    for field in IMMUTABLE_MANIFEST_FIELDS:
+        if field in original:
+            manifest[field] = original[field]
+    created_at = original.get("created_at") or original.get("generated_at")
+    if created_at:
+        manifest["created_at"] = created_at
+        manifest["generated_at"] = created_at
+    history = original.get("resume_history")
+    history = list(history) if isinstance(history, list) else []
+    entry = {
+        "at": _utc_now(),
+        "provider": current.get("provider"),
+        "model": current.get("model"),
+        "base_url": current.get("base_url"),
+        "git_sha": current.get("git_sha"),
+        "git_dirty": current.get("git_dirty"),
+        "runner_sha256": current.get("runner_sha256"),
+        "previous_harbor_exit_code": original.get("harbor_exit_code"),
+        "previous_run_finished_at": original.get("run_finished_at"),
+        "checks": [check.as_dict() for check in checks],
+    }
+    history.append(entry)
+    manifest["resume"] = True
+    manifest["resume_count"] = len(history)
+    manifest["resume_history"] = history
+    manifest["updated_at"] = _utc_now()
+    return manifest
+
+
+def persist_manifest(
+    manifest: dict[str, Any], job_path: Path, jobs_dir: Path, *, write_job: bool,
+    runner_filename: str | None = None,
+) -> Path:
+    """Persist a manifest before and after Harbor so an interruption stays auditable."""
+    runner_path = jobs_dir / ".runner" / (runner_filename or f"{job_path.name}.manifest.json")
+    runner_path.parent.mkdir(parents=True, exist_ok=True)
+    runner_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8",
+    )
+    if write_job:
+        job_path.mkdir(parents=True, exist_ok=True)
+        (job_path / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8",
+        )
+        return job_path / "run_manifest.json"
+    return runner_path
 
 
 def _print_checks(checks: list[Check]) -> None:
@@ -661,7 +991,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--tasks", action="append", default=None, metavar="NAMES", help="comma-separated task names, or all")
     parser.add_argument("--limit", type=int, default=None, help="run only the first N selected tasks")
     parser.add_argument("--concurrency", type=int, default=1, help="concurrent Harbor trials (default: 1)")
-    parser.add_argument("--attempts", type=int, default=1, help="attempts per trial (default: 1)")
+    parser.add_argument("--attempts", type=int, default=1, help="formal Pass@1 requires 1")
     parser.add_argument("--jobs-dir", type=Path, default=DEFAULT_JOBS_DIR, help="Harbor jobs directory")
     parser.add_argument("--job-name", default=None, help="job name (default: timestamp)")
     parser.add_argument("--resume", nargs="?", const=True, default=False, metavar="JOB_PATH", help="resume an existing job")
@@ -680,9 +1010,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.concurrency < 1:
             raise RunnerError("--concurrency must be at least 1")
-        if args.attempts < 1:
-            raise RunnerError("--attempts must be at least 1")
+        if args.attempts != 1:
+            raise RunnerError("Formal Pass@1 requires --attempts 1; multiple attempts are not supported")
         catalog_config, catalog, _scope = load_catalog(args.config)
+        resources = load_task_resources()
         route = resolve_route(args.provider, dict(os.environ), {
             "cached_input": args.cached_input_price,
             "input": args.input_price,
@@ -695,6 +1026,13 @@ def main(argv: list[str] | None = None) -> int:
         if resume:
             job_path = _find_resume_path(args.resume, jobs_dir, args.job_name)
             job_name = job_path.name
+            if args.jobs_dir == DEFAULT_JOBS_DIR:
+                jobs_dir = job_path.parent
+            original, original_source = _original_manifest(job_path, jobs_dir)
+            if original is None:
+                raise RunnerError(
+                    f"Resume requires the original run_manifest.json; none found for {job_path}"
+                )
             config = _load_json(job_path / "config.json", default={})
             if not isinstance(config, dict):
                 raise RunnerError(f"Could not read job config: {job_path / 'config.json'}")
@@ -702,15 +1040,17 @@ def main(argv: list[str] | None = None) -> int:
             unknown = sorted(set(tasks) - set(catalog))
             if unknown:
                 raise RunnerError(f"Resume job contains unknown tasks: {unknown}")
+            validate_resume_manifest(original, route, tasks, original_source)
             concurrency = config.get("n_concurrent_trials", args.concurrency)
-            attempts = config.get("n_attempts", args.attempts)
             if type(concurrency) is not int or concurrency < 1:
                 concurrency = args.concurrency
-            if type(attempts) is not int or attempts < 1:
-                attempts = args.attempts
+            config_attempts = config.get("n_attempts", 1)
+            if config_attempts != 1:
+                raise RunnerError(
+                    "Cannot resume a job with n_attempts != 1; formal Pass@1 requires one attempt per task"
+                )
+            attempts = 1
             config_path = job_path / "config.json"
-            if args.jobs_dir == DEFAULT_JOBS_DIR:
-                jobs_dir = job_path.parent
         else:
             tasks = select_tasks(catalog, args.tasks, args.limit)
             concurrency, attempts = args.concurrency, args.attempts
@@ -727,7 +1067,7 @@ def main(argv: list[str] | None = None) -> int:
 
         checks = preflight(
             repo=REPO_ROOT, jobs_dir=jobs_dir, tasks=tasks, catalog=catalog, route=route,
-            check_api=args.check_api,
+            resources=resources, concurrency=concurrency, check_api=args.check_api,
         )
         _print_checks(checks)
         manifest = build_manifest(
@@ -735,18 +1075,24 @@ def main(argv: list[str] | None = None) -> int:
             config=config, concurrency=concurrency, attempts=attempts, checks=checks,
             dry_run=args.dry_run, resume=resume,
         )
+        if resume and not args.dry_run:
+            manifest = merge_resume_manifest(original, manifest, checks)
 
         failed = [check for check in checks if not check.ok and check.critical]
         if args.dry_run:
-            preview = jobs_dir / ".runner" / f"{job_name}.manifest.json"
-            preview.parent.mkdir(parents=True, exist_ok=True)
-            preview.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            preview_name = f"{job_name}.resume-preview.json" if resume else None
+            preview = persist_manifest(
+                manifest, job_path, jobs_dir, write_job=False, runner_filename=preview_name,
+            )
             print(f"\nDry run: {len(tasks)} task(s), job would be {job_path}")
             print(f"Manifest: {preview}")
             return 1 if failed else 0
         if failed:
             raise RunnerError("Preflight failed; Harbor was not started")
 
+        # Persist the immutable route and task identity before Harbor starts.
+        # A new job's directory belongs to Harbor, so the pre-run copy lives in .runner.
+        persist_manifest(manifest, job_path, jobs_dir, write_job=resume)
         child_env = apply_route_env(dict(os.environ), route)
         harbor = _harbor_command()
         if resume:
@@ -761,11 +1107,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nRunning: {' '.join(command)}", flush=True)
         completed = subprocess.run(command, cwd=PYTHON_ROOT, env=child_env).returncode
 
+        manifest["harbor_exit_code"] = completed
+        manifest["run_finished_at"] = _utc_now()
+        manifest["updated_at"] = manifest["run_finished_at"]
         result = aggregate(job_path, route.tariff)
         write_reports(job_path, manifest, result)
+        persist_manifest(manifest, job_path, jobs_dir, write_job=True)
         print(f"\nHarbor exit code: {completed}")
-        print(f"Pass@1: {_format(result['pass_at_1'], 4)} ({result['n_passed']}/{result['n_valid']})")
-        print(f"Estimated cost: {_format(result['estimated_cost_usd'], 4)} USD")
+        print(f"Pass@1: {_format(result['pass_at_1'], 4)} ({result['n_passed_first']}/{result['n_valid_first']})")
+        print(f"Estimated cost (complete usage only): {_format(result['estimated_cost_usd'], 4)} USD")
+        print(f"Known cost subtotal: {_format(result['known_cost_subtotal_usd'], 4)} USD")
         print(f"Reports: {job_path}")
         return completed
     except RunnerError as exc:

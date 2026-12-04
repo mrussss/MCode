@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "source": "terminal-bench-2.1 task.toml",
+  "tasks": {
+    "adaptive-rejection-sampler": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "bn-fit-modify": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "break-filter-js-from-html": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "build-cython-ext": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "build-pmars": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "build-pov-ray": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "caffe-cifar-10": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 4
+    },
+    "cancel-async-tasks": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "chess-best-move": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "circuit-fibsqrt": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "cobol-modernization": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "code-from-image": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "compile-compcert": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 2
+    },
+    "configure-git-webserver": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "constraints-scheduling": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "count-dataset-tokens": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "crack-7z-hash": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "custom-memory-heap-crash": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "db-wal-recovery": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "distribution-search": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "dna-assembly": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "dna-insert": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "extract-elf": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "extract-moves-from-video": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "feal-differential-cryptanalysis": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "feal-linear-cryptanalysis": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "filter-js-from-html": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "financial-document-processor": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "fix-code-vulnerability": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "fix-git": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "fix-ocaml-gc": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "gcode-to-text": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "git-leak-recovery": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "git-multibranch": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "gpt2-codegolf": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "headless-terminal": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "hf-model-inference": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "install-windows-3.11": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 2
+    },
+    "kv-store-grpc": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "large-scale-text-editing": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "largest-eigenval": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "llm-inference-batching-scheduler": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "log-summary-date-ranges": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "mailman": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "make-doom-for-mips": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "make-mips-interpreter": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "mcmc-sampling-stan": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 4
+    },
+    "merge-diff-arc-agi-task": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "model-extraction-relu-logits": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "modernize-scientific-stack": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "mteb-leaderboard": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "mteb-retrieve": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "multi-source-data-merger": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "nginx-request-logging": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "openssl-selfsigned-cert": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "overfull-hbox": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 2
+    },
+    "password-recovery": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "path-tracing": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "path-tracing-reverse": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "polyglot-c-py": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "polyglot-rust-c": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "portfolio-optimization": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "protein-assembly": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "prove-plus-comm": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "pypi-server": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "pytorch-model-cli": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "pytorch-model-recovery": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "qemu-alpine-ssh": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "qemu-startup": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "query-optimize": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "raman-fitting": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "regex-chess": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "regex-log": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "reshard-c4-data": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "rstan-to-pystan": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 4
+    },
+    "sam-cell-seg": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "sanitize-git-repo": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "schemelike-metacircular-eval": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "sparql-university": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "sqlite-db-truncate": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "sqlite-with-gcov": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "torch-pipeline-parallelism": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "torch-tensor-parallelism": {
+      "memory_mb": 8192,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "train-fasttext": {
+      "memory_mb": 4096,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "tune-mjcf": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "video-processing": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "vulnerable-secret": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "winning-avg-corewars": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    },
+    "write-compressor": {
+      "memory_mb": 2048,
+      "storage_mb": 10240,
+      "cpus": 1
+    }
+  }
+}
