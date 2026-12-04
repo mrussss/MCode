@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, field
 
+from .offload import OffloadedOutput
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ContextRequest:
@@ -39,3 +41,9 @@ class ContextView:
     warnings: tuple[str, ...] = ()
     tokens_before_compaction: int | None = None
     request_chars: int | None = None
+    raw_request_chars: int | None = None
+    raw_estimated_tokens: int | None = None
+    offloaded_outputs: tuple[OffloadedOutput, ...] = ()
+    offloaded_chars_before: int = 0
+    offloaded_chars_after: int = 0
+    offloaded_estimated_tokens: int | None = None

@@ -8,6 +8,7 @@ from .budget import BudgetPolicy, guarded_input_tokens
 from .builder import ContextMessage, _tool_calls, fit_tool_outputs
 from .errors import CompactionError, CompactionValidationError, ContextBudgetExceeded
 from .estimator import TokenEstimator
+from .footprint import extract_file_operations, format_file_operations, merge_file_operations
 from .models import ContextRequest
 
 type Summarizer = Callable[[list[dict]], Awaitable[str]]
@@ -87,6 +88,7 @@ async def summarize(
     summarizer: Summarizer, estimator: TokenEstimator, policy: BudgetPolicy,
 ) -> dict[str, str]:
     previous_facts = previous["critical_context"] if previous is not None else None
+    inherited_operations = extract_file_operations([], previous)
     summary_request = replace(
         request, messages=[], system_prompt="", developer_prompt="", tool_schemas=[],
     )
@@ -135,4 +137,7 @@ async def summarize(
         summary["critical_context"] = "\n".join([
             *(line for line in critical.splitlines() if not line.startswith(_UNKNOWN_PREFIX)), *facts,
         ])
-    return summary
+    operations = extract_file_operations(
+        history, {"critical_context": format_file_operations(inherited_operations)},
+    )
+    return merge_file_operations(summary, operations)

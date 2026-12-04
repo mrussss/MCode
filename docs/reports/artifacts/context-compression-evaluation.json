@@ -1,0 +1,431 @@
+{
+  "schema_version": 1,
+  "dataset_sha256": "88cdcb033265af92980efab4105ea789252b2a392cd7040a2b06648e93355c86",
+  "source": "MCode TokenEstimator (serialized-chars-v1, calibrated offline); deterministic extractive summarizer",
+  "provider_usage": null,
+  "environment": {
+    "python": "3.15.2 (main, Nov 24 2026, 17:00:04) [Clang 23.1.3 ]",
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35"
+  },
+  "config": {
+    "system": "Continue the task using committed conversation evidence.",
+    "tool_schema": {
+      "name": "read",
+      "description": "Read a local file",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    "summary_max_tokens": 600
+  },
+  "cases": [
+    {
+      "name": "10k-dialogue",
+      "category": "normal-dialogue",
+      "turns": 20,
+      "messages": 40,
+      "window": 8192,
+      "raw_chars": 21801,
+      "raw_tokens": 5450,
+      "compactions": 1,
+      "after_chars": 6013,
+      "after_tokens": 1503,
+      "summary_before_tokens": 5450,
+      "summary_ratio": 0.7242201834862385,
+      "combined_ratio": 0.7242201834862385,
+      "summary_saved_tokens": 3947,
+      "combined_saved_tokens": 3947,
+      "fits_budget": true,
+      "offload": {
+        "files": 0,
+        "tool_chars_before": 0,
+        "tool_chars_after": 0,
+        "tool_chars_saved": 0,
+        "tool_ratio": null,
+        "context_chars_saved": 0,
+        "context_char_ratio": 0.0,
+        "tokens_after_offload": null,
+        "tokens_saved": null,
+        "token_ratio": null
+      },
+      "warnings": [
+        "Context reached the soft budget limit"
+      ],
+      "summary": {
+        "goal": "Goal: Review the 10k-dialogue migration.",
+        "constraints_and_preferences": "Policy: Preserve all committed records.",
+        "progress": "None recorded.",
+        "key_decisions": "None recorded.",
+        "next_steps": "Next action: Run the migration audit.",
+        "critical_context": "Modified path: src/migration/worker.py"
+      }
+    },
+    {
+      "name": "50k-text",
+      "category": "long-text",
+      "turns": 35,
+      "messages": 70,
+      "window": 8192,
+      "raw_chars": 106383,
+      "raw_tokens": 26595,
+      "compactions": 1,
+      "after_chars": 6729,
+      "after_tokens": 1682,
+      "summary_before_tokens": 26595,
+      "summary_ratio": 0.936755029140816,
+      "combined_ratio": 0.936755029140816,
+      "summary_saved_tokens": 24913,
+      "combined_saved_tokens": 24913,
+      "fits_budget": true,
+      "offload": {
+        "files": 0,
+        "tool_chars_before": 0,
+        "tool_chars_after": 0,
+        "tool_chars_saved": 0,
+        "tool_ratio": null,
+        "context_chars_saved": 0,
+        "context_char_ratio": 0.0,
+        "tokens_after_offload": null,
+        "tokens_saved": null,
+        "token_ratio": null
+      },
+      "warnings": [
+        "Context reached the soft budget limit"
+      ],
+      "summary": {
+        "goal": "Goal: Review the 50k-text migration.",
+        "constraints_and_preferences": "Policy: Preserve all committed records.",
+        "progress": "None recorded.",
+        "key_decisions": "None recorded.",
+        "next_steps": "Next action: Run the migration audit.",
+        "critical_context": "Modified path: src/migration/worker.py"
+      }
+    },
+    {
+      "name": "long-tool-chain",
+      "category": "tool-heavy",
+      "turns": 58,
+      "messages": 174,
+      "window": 8192,
+      "raw_chars": 507985,
+      "raw_tokens": 126996,
+      "compactions": 1,
+      "after_chars": 13839,
+      "after_tokens": 3459,
+      "summary_before_tokens": 103819,
+      "summary_ratio": 0.9666823991754881,
+      "combined_ratio": 0.9727629216668241,
+      "summary_saved_tokens": 100360,
+      "combined_saved_tokens": 123537,
+      "fits_budget": true,
+      "offload": {
+        "files": 1,
+        "tool_chars_before": 94984,
+        "tool_chars_after": 2274,
+        "tool_chars_saved": 92710,
+        "tool_ratio": 0.9760591257474943,
+        "context_chars_saved": 92710,
+        "context_char_ratio": 0.18250538893864976,
+        "tokens_after_offload": 103819,
+        "tokens_saved": 23177,
+        "token_ratio": 0.182501811080664
+      },
+      "warnings": [
+        "Context reached the soft budget limit"
+      ],
+      "summary": {
+        "goal": "Goal: Review the long-tool-chain migration.",
+        "constraints_and_preferences": "Policy: Preserve all committed records.",
+        "progress": "None recorded.",
+        "key_decisions": "None recorded.",
+        "next_steps": "Next action: Run the migration audit.",
+        "critical_context": "Modified path: src/migration/worker.py\nTool outcome: migration-01 success\nTool outcome: migration-03 success\nTool outcome: migration-05 success\nTool outcome: migration-07 success\nTool outcome: migration-09 success\nTool outcome: migration-11 success\nTool outcome: migration-13 success\nTool outcome: migration-15 success\nTool outcome: migration-17 success\nTool outcome: migration-19 success\nTool outcome: migration-21 success\nTool outcome: migration-23 success\nTool outcome: migration-25 success\nTool outcome: migration-27 success\nTool outcome: migration-29 success\nTool outcome: migration-31 success\nTool outcome: migration-33 success\nTool outcome: migration-35 success\nTool outcome: migration-37 success\nTool outcome: migration-39 success\nTool outcome: migration-41 success\nTool outcome: migration-43 success\nTool outcome: migration-45 success\nTool outcome: migration-47 success\nTool outcome: migration-49 success\nTool outcome: migration-51 success\nTool outcome: migration-53 success\nTool outcome: migration-55 success"
+      }
+    },
+    {
+      "name": "large-tool-results",
+      "category": "large-tool-results",
+      "turns": 10,
+      "messages": 28,
+      "window": 8192,
+      "raw_chars": 132957,
+      "raw_tokens": 33239,
+      "compactions": 0,
+      "after_chars": 13057,
+      "after_tokens": 3264,
+      "summary_before_tokens": 3264,
+      "summary_ratio": 0.0,
+      "combined_ratio": 0.9018020999428382,
+      "summary_saved_tokens": 0,
+      "combined_saved_tokens": 29975,
+      "fits_budget": true,
+      "offload": {
+        "files": 4,
+        "tool_chars_before": 127684,
+        "tool_chars_after": 9084,
+        "tool_chars_saved": 118600,
+        "tool_ratio": 0.928855612292848,
+        "context_chars_saved": 118600,
+        "context_char_ratio": 0.8920177200147416,
+        "tokens_after_offload": 3264,
+        "tokens_saved": 29975,
+        "token_ratio": 0.9018020999428382
+      },
+      "warnings": [],
+      "summary": null
+    },
+    {
+      "name": "multi-compaction",
+      "category": "multi-compaction",
+      "turns": 36,
+      "messages": 72,
+      "window": 2000,
+      "raw_chars": 41205,
+      "raw_tokens": 10301,
+      "compactions": 17,
+      "compaction_events": [
+        {
+          "at_turn": 3,
+          "tokens_before": 922,
+          "tokens_after": 429,
+          "ratio": 0.53470715835141,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 5,
+          "tokens_before": 997,
+          "tokens_after": 429,
+          "ratio": 0.5697091273821464,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 7,
+          "tokens_before": 997,
+          "tokens_after": 429,
+          "ratio": 0.5697091273821464,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 9,
+          "tokens_before": 997,
+          "tokens_after": 429,
+          "ratio": 0.5697091273821464,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 11,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 13,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 15,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 17,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 19,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 21,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 23,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 25,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 27,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 29,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 31,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 33,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        },
+        {
+          "at_turn": 35,
+          "tokens_before": 998,
+          "tokens_after": 430,
+          "ratio": 0.5691382765531062,
+          "summary_chars": 56
+        }
+      ],
+      "after_chars": 2857,
+      "after_tokens": 714,
+      "summary_before_tokens": 10301,
+      "summary_ratio": 0.9306863411319289,
+      "combined_ratio": 0.9306863411319289,
+      "summary_saved_tokens": 9587,
+      "combined_saved_tokens": 9587,
+      "fits_budget": true,
+      "offload": {
+        "files": 0
+      },
+      "warnings": [],
+      "summary": null
+    },
+    {
+      "name": "post-compaction-continuation",
+      "category": "post-compaction-continuation",
+      "turns": 12,
+      "messages": 26,
+      "window": 2400,
+      "raw_chars": 59688,
+      "raw_tokens": 14922,
+      "compactions": 2,
+      "after_chars": 769,
+      "after_tokens": 192,
+      "summary_before_tokens": 14922,
+      "summary_ratio": 0.9871330920788098,
+      "combined_ratio": 0.9871330920788098,
+      "summary_saved_tokens": 14730,
+      "combined_saved_tokens": 14730,
+      "fits_budget": true,
+      "offload": {
+        "files": 1
+      },
+      "continuation_succeeded": true,
+      "continuation_compacted": true,
+      "warnings": [
+        "Context reached the soft budget limit"
+      ],
+      "summary": null
+    }
+  ],
+  "aggregate": {
+    "large-tool-results": {
+      "cases": 1,
+      "raw_tokens": 33239,
+      "after_tokens": 3264,
+      "summary_before_tokens": 3264,
+      "mean_summary_ratio": 0.0,
+      "mean_combined_ratio": 0.9018020999428382,
+      "offload_saved_tokens": 29975,
+      "compactions": 0,
+      "aggregate_summary_ratio": 0.0,
+      "aggregate_combined_ratio": 0.9018020999428382
+    },
+    "long-text": {
+      "cases": 1,
+      "raw_tokens": 26595,
+      "after_tokens": 1682,
+      "summary_before_tokens": 26595,
+      "mean_summary_ratio": 0.936755029140816,
+      "mean_combined_ratio": 0.936755029140816,
+      "offload_saved_tokens": 0,
+      "compactions": 1,
+      "aggregate_summary_ratio": 0.936755029140816,
+      "aggregate_combined_ratio": 0.936755029140816
+    },
+    "multi-compaction": {
+      "cases": 1,
+      "raw_tokens": 10301,
+      "after_tokens": 714,
+      "summary_before_tokens": 10301,
+      "mean_summary_ratio": 0.9306863411319289,
+      "mean_combined_ratio": 0.9306863411319289,
+      "offload_saved_tokens": 0,
+      "compactions": 17,
+      "aggregate_summary_ratio": 0.9306863411319289,
+      "aggregate_combined_ratio": 0.9306863411319289
+    },
+    "normal-dialogue": {
+      "cases": 1,
+      "raw_tokens": 5450,
+      "after_tokens": 1503,
+      "summary_before_tokens": 5450,
+      "mean_summary_ratio": 0.7242201834862385,
+      "mean_combined_ratio": 0.7242201834862385,
+      "offload_saved_tokens": 0,
+      "compactions": 1,
+      "aggregate_summary_ratio": 0.7242201834862385,
+      "aggregate_combined_ratio": 0.7242201834862385
+    },
+    "post-compaction-continuation": {
+      "cases": 1,
+      "raw_tokens": 14922,
+      "after_tokens": 192,
+      "summary_before_tokens": 14922,
+      "mean_summary_ratio": 0.9871330920788098,
+      "mean_combined_ratio": 0.9871330920788098,
+      "offload_saved_tokens": 0,
+      "compactions": 2,
+      "aggregate_summary_ratio": 0.9871330920788098,
+      "aggregate_combined_ratio": 0.9871330920788098
+    },
+    "tool-heavy": {
+      "cases": 1,
+      "raw_tokens": 126996,
+      "after_tokens": 3459,
+      "summary_before_tokens": 103819,
+      "mean_summary_ratio": 0.9666823991754881,
+      "mean_combined_ratio": 0.9727629216668241,
+      "offload_saved_tokens": 23177,
+      "compactions": 1,
+      "aggregate_summary_ratio": 0.9666823991754881,
+      "aggregate_combined_ratio": 0.9727629216668241
+    }
+  }
+}

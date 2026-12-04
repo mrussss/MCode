@@ -2,6 +2,7 @@
 
 import asyncio
 from copy import deepcopy
+from pathlib import Path
 
 from .errors import InvalidBranchOperationError, SessionBusyError, SessionPersistenceError
 from .models import (
@@ -22,6 +23,11 @@ class Session:
     @property
     def session_id(self) -> str:
         return self._tree.session_id
+
+    @property
+    def tool_results_dir(self) -> Path:
+        """Stable directory for tool output offloaded from the model view."""
+        return self._storage.path.parent / "tool-results" / self.session_id
 
     def _ensure_open(self) -> None:
         if self._closed:

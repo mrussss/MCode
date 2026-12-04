@@ -1,6 +1,7 @@
 """使用规范格式的 UUID 查找并打开会话日志。"""
 
 import os
+import shutil
 from pathlib import Path
 from uuid import UUID
 
@@ -55,6 +56,9 @@ class SessionStore:
 
     def task_path(self, session_id: str) -> Path:
         return self._path(session_id).with_suffix(".tasks.json")
+
+    def tool_results_path(self, session_id: str) -> Path:
+        return self._path(session_id).parent / "tool-results" / session_id
 
     def _secure_read_paths(self, session_id: str | None = None) -> None:
         if not self._managed_root or os.name != "posix":
@@ -131,6 +135,7 @@ class SessionStore:
         try:
             path.unlink()
             self.task_path(session_id).unlink(missing_ok=True)
+            shutil.rmtree(self.tool_results_path(session_id), ignore_errors=True)
             sync_directory(self.root)
         except FileNotFoundError as error:
             raise SessionNotFoundError("Session does not exist") from error

@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "source": "../docs/reports/artifacts/context-evaluation-real-model.json",
+  "source_sha256": "959cd84491ea30e76c5edfc252ec8c470dccf0b6b25f3549d6c00c23303f56d1",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "definition": "cache_hit_rate = prompt_cache_hit_tokens / prompt_tokens",
+  "calls": 404,
+  "semantics_checks": {
+    "prompt_equals_hit_plus_miss": 404,
+    "cache_miss_equals_prompt_minus_hit": 404,
+    "cached_detail_equals_hit": 404
+  },
+  "totals": {
+    "calls": 404,
+    "cache_hit_tokens": 65149,
+    "non_cached_input_tokens": 544130,
+    "total_input_tokens": 609279,
+    "cache_hit_rate": 0.1069280247636961
+  },
+  "by_status": {
+    "incomplete_text": {
+      "calls": 14,
+      "cache_hit_tokens": 2304,
+      "non_cached_input_tokens": 15939,
+      "total_input_tokens": 18243,
+      "cache_hit_rate": 0.1262950172668969
+    },
+    "ok": {
+      "calls": 390,
+      "cache_hit_tokens": 62845,
+      "non_cached_input_tokens": 528191,
+      "total_input_tokens": 591036,
+      "cache_hit_rate": 0.10633024045912601
+    }
+  },
+  "by_purpose": {
+    "continuation": {
+      "calls": 61,
+      "cache_hit_tokens": 10368,
+      "non_cached_input_tokens": 77353,
+      "total_input_tokens": 87721,
+      "cache_hit_rate": 0.11819290705760309
+    },
+    "summary": {
+      "calls": 267,
+      "cache_hit_tokens": 54781,
+      "non_cached_input_tokens": 418977,
+      "total_input_tokens": 473758,
+      "cache_hit_rate": 0.11563076507415178
+    },
+    "summary_readback": {
+      "calls": 76,
+      "cache_hit_tokens": 0,
+      "non_cached_input_tokens": 47800,
+      "total_input_tokens": 47800,
+      "cache_hit_rate": 0.0
+    }
+  },
+  "by_case": {
+    "dialogue-1": {
+      "calls": 43,
+      "cache_hit_tokens": 13696,
+      "non_cached_input_tokens": 24834,
+      "total_input_tokens": 38530,
+      "cache_hit_rate": 0.3554632753698417
+    },
+    "dialogue-2": {
+      "calls": 10,
+      "cache_hit_tokens": 128,
+      "non_cached_input_tokens": 9914,
+      "total_input_tokens": 10042,
+      "cache_hit_rate": 0.012746464847639912
+    },
+    "interrupted-1": {
+      "calls": 63,
+      "cache_hit_tokens": 12413,
+      "non_cached_input_tokens": 58846,
+      "total_input_tokens": 71259,
+      "cache_hit_rate": 0.1741955402124644
+    },
+    "interrupted-2": {
+      "calls": 24,
+      "cache_hit_tokens": 1152,
+      "non_cached_input_tokens": 29104,
+      "total_input_tokens": 30256,
+      "cache_hit_rate": 0.03807509254362771
+    },
+    "long-tool-chain": {
+      "calls": 93,
+      "cache_hit_tokens": 8448,
+      "non_cached_input_tokens": 195252,
+      "total_input_tokens": 203700,
+      "cache_hit_rate": 0.04147275405007364
+    },
+    "multi_chunk-1": {
+      "calls": 87,
+      "cache_hit_tokens": 15744,
+      "non_cached_input_tokens": 119020,
+      "total_input_tokens": 134764,
+      "cache_hit_rate": 0.11682645216823484
+    },
+    "multi_chunk-2": {
+      "calls": 33,
+      "cache_hit_tokens": 768,
+      "non_cached_input_tokens": 55273,
+      "total_input_tokens": 56041,
+      "cache_hit_rate": 0.013704252243892864
+    },
+    "tool_dense-1": {
+      "calls": 39,
+      "cache_hit_tokens": 12416,
+      "non_cached_input_tokens": 35910,
+      "total_input_tokens": 48326,
+      "cache_hit_rate": 0.2569217398501842
+    },
+    "tool_dense-2": {
+      "calls": 12,
+      "cache_hit_tokens": 384,
+      "non_cached_input_tokens": 15977,
+      "total_input_tokens": 16361,
+      "cache_hit_rate": 0.0234704480166249
+    }
+  },
+  "by_batch": {
+    "1": {
+      "calls": 32,
+      "cache_hit_tokens": 6399,
+      "non_cached_input_tokens": 28084,
+      "total_input_tokens": 34483,
+      "cache_hit_rate": 0.1855697010120929
+    },
+    "2": {
+      "calls": 98,
+      "cache_hit_tokens": 18559,
+      "non_cached_input_tokens": 105044,
+      "total_input_tokens": 123603,
+      "cache_hit_rate": 0.15015007726349683
+    },
+    "3": {
+      "calls": 102,
+      "cache_hit_tokens": 29311,
+      "non_cached_input_tokens": 105482,
+      "total_input_tokens": 134793,
+      "cache_hit_rate": 0.21745194483393054
+    },
+    "4": {
+      "calls": 79,
+      "cache_hit_tokens": 2432,
+      "non_cached_input_tokens": 110268,
+      "total_input_tokens": 112700,
+      "cache_hit_rate": 0.02157941437444543
+    },
+    "5": {
+      "calls": 1,
+      "cache_hit_tokens": 0,
+      "non_cached_input_tokens": 2021,
+      "total_input_tokens": 2021,
+      "cache_hit_rate": 0.0
+    },
+    "6": {
+      "calls": 34,
+      "cache_hit_tokens": 768,
+      "non_cached_input_tokens": 68067,
+      "total_input_tokens": 68835,
+      "cache_hit_rate": 0.011157114839834387
+    },
+    "7": {
+      "calls": 58,
+      "cache_hit_tokens": 7680,
+      "non_cached_input_tokens": 125164,
+      "total_input_tokens": 132844,
+      "cache_hit_rate": 0.05781217066634549
+    }
+  },
+  "evidence_limits": [
+    "Recorded before this implementation; it measures the existing baseline, not an A/B gain from Stable Prefix.",
+    "prompt_tokens is total input; prompt_cache_miss_tokens equals prompt_tokens - prompt_cache_hit_tokens.",
+    "prompt_tokens_details.cached_tokens duplicates prompt_cache_hit_tokens and is not added again.",
+    "No real provider Usage was produced by the new offline compression run, so no new cache-rate claim is made."
+  ]
+}

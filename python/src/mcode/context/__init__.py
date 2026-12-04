@@ -4,5 +4,9 @@ from .budget import BudgetPolicy
 from .estimator import TokenEstimator
 from .manager import ContextManager
 from .models import ContextBudget, ContextRequest, ContextView
+from .offload import OffloadPolicy
 
-__all__ = ["BudgetPolicy", "ContextBudget", "ContextManager", "ContextRequest", "ContextView", "TokenEstimator"]
+__all__ = [
+    "BudgetPolicy", "ContextBudget", "ContextManager", "ContextRequest", "ContextView",
+    "OffloadPolicy", "TokenEstimator",
+]

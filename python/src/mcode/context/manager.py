@@ -12,16 +12,20 @@ from .compaction import PROMPT_VERSION, Summarizer, summarize, summary_message, 
 from .errors import CompactionError, ContextBudgetExceeded, ContextHistoryError
 from .estimator import TokenEstimator
 from .models import ContextRequest, ContextView
+from .offload import OffloadPolicy, offload_tool_outputs
 
 
 class ContextManager:
     def __init__(
         self, *, budget: BudgetPolicy | None = None, estimator: TokenEstimator | None = None,
-        summarizer: Summarizer | None = None,
+        summarizer: Summarizer | None = None, offload: OffloadPolicy | None = None,
+        tool_results_dir: str | None = None,
     ) -> None:
         self.budget = budget or BudgetPolicy()
         self.estimator = estimator or TokenEstimator()
         self.summarizer = summarizer
+        self.offload = offload or OffloadPolicy()
+        self.tool_results_dir = tool_results_dir
 
     async def estimate(self, request: ContextRequest) -> int:
         return self.estimator.estimate(request, request.messages)
@@ -81,7 +85,22 @@ class ContextManager:
         def estimate(items: list[ContextMessage], current_summary: dict[str, str] | None) -> int:
             return guarded_input_tokens(measure(items, current_summary)[1])
 
+        directory = self.tool_results_dir
+        if directory is None and session is not None:
+            directory = session.tool_results_dir
+        oversized = self.offload.enabled and any(
+            item.message.get("role") == "tool" and isinstance(item.message.get("content"), str)
+            and len(item.message["content"]) > self.offload.max_chars for item in visible
+        )
+        raw_chars = raw_tokens = None
+        if oversized and directory is not None:
+            raw_chars, raw_tokens = measure(visible, summary)
+        offload = offload_tool_outputs(visible, directory, self.offload)
+        visible = offload.history
         chars, tokens = measure(visible, summary)
+        if raw_chars is None:
+            raw_chars, raw_tokens = chars, tokens
+        offloaded_tokens = tokens if offload.outputs else None
         before_chars, before = chars, tokens
         compacted = False
         active_summarizer = summarizer or self.summarizer
@@ -138,6 +157,10 @@ class ContextManager:
             compaction_entry_id=compaction.entry_id if compaction else None,
             compacted=compacted, warnings=tuple(warnings),
             tokens_before_compaction=before if compacted else None, request_chars=chars,
+            raw_request_chars=raw_chars, raw_estimated_tokens=raw_tokens,
+            offloaded_outputs=offload.outputs,
+            offloaded_chars_before=offload.chars_before, offloaded_chars_after=offload.chars_after,
+            offloaded_estimated_tokens=offloaded_tokens,
         )
 
     async def _commit(
