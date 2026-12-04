@@ -6,6 +6,23 @@
 
 备用线路显式提供 `MCODE_BASE_URL`、`MCODE_API_KEY` 和 `MCODE_WIRE_MODEL`。最后一个变量是 API 接收的原样模型 ID，例如百炼的 `deepseek-v4.1-flash-1017`。备用线路要求独立的宿主凭据和 HTTPS 端点，限于已复审的任务范围。模型 ID 进入 MCode 指标，凭据留在宿主。SDK 超时、SDK 和 Agent 重试策略、Trace 及 Usage 统计沿用既有实现。两条线路独立记录，运行过程中不自动切换。
 
+### 正式百炼线路单题验收
+
+GitHub `main` 的运行提交为 `95cd2c2b148c4a3075c4d582073c838bf65d3098`。使用正式 YAML 派生的单 Trial 配置，仅选择 `kv-store-grpc`，直接使用仓库内的正式线路代码。模型为百炼 `deepseek-v4.1-flash-1017`。官方 Verifier 奖励 **1.0**，Agent 正常结束，Harbor 无异常。
+
+| 字段 | 值 |
+| --- | --- |
+| Trial ID | `7f97f73b-62b0-4324-93f0-8cfbf321f9df` |
+| Trial 耗时 | 111.094 秒 |
+| 模型请求 / 重试 / Provider 失败 | 17 / 0 / 0 |
+| 输入 / 缓存命中 / 输出 Token | 110,636 / 101,248 / 5,952 |
+| Usage 缺失次数 | 0 |
+| Trace / metrics | 完整 |
+| 正式 YAML SHA-256 | `93bb870b48f8a9f2673bf616defff34558fa1489dd9980e57b49e00e10954681` |
+| 单题配置 SHA-256 | `f505746036426f2108a06be2be82d9bd6cbcf574d2c778e740ee34082a885f6c` |
+
+运行宿主的 `~/mcode-terminal-bench-2.1/release-candidates/95cd2c2b148c4a3075c4d582073c838bf65d3098/freeze-verified.json` 保存模型端点、镜像映射和结果路径。89 项配置只完成了预检，正式评测未启动。
+
 ## 89 项配置复核
 
 提交 `16670cdf5d5a56e22e4bb9780d1557ca215b542e` 将 Harbor YAML 与 Adapter 清单的配置范围改为全部 89 项。本节记录该配置的元数据预检和本地回归结果。下文 83 项为历史验收范围和当时的 Pass@1 口径。
