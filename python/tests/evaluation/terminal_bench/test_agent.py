@@ -268,6 +268,6 @@ def test_formal_scope_matches_all_pinned_tasks_and_harbor_filter():
     assert {name: (entry["ref"], entry["image"]) for name, entry in scope.items()} == official
     ids = [PackageTaskId(org="terminal-bench", name=name, ref=ref) for name, (ref, _) in official.items()]
     allowed = {f"terminal-bench/{name}" for name, entry in scope.items() if "excluded" not in entry}
-    assert len(allowed) == 83
+    assert len(allowed) == 89
     assert set(dataset.task_names) == allowed and len(dataset.task_names) == len(allowed)
     assert {task.get_name() for task in dataset._filter_task_ids(ids)} == allowed
