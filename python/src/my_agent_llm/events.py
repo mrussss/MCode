@@ -97,7 +97,13 @@ class StreamErrorEvent(StreamEvent):
 
 
 _SECRET_PATTERNS = (
-    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+"), r"\1 [REDACTED]"),
+    (
+        re.compile(
+            r"(?i)\b(authorization)\s*[:=]\s*(?:basic|bearer|digest|token)?\s*[^\s,;]+"
+        ),
+        r"\1=[REDACTED]",
+    ),
+    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"), r"\1 [REDACTED]"),
     (
         re.compile(
             r"(?i)\b(api[_-]?key|access[_-]?token|auth(?:orization)?|password|secret|token)\b"
@@ -108,7 +114,17 @@ _SECRET_PATTERNS = (
     (re.compile(r"\bsk-[A-Za-z0-9._-]{4,}"), "[REDACTED]"),
 )
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
+_PROVIDER_CODE_CHARS = re.compile(r"[^A-Za-z0-9._:/-]")
 _MAX_SUMMARY_LENGTH = 512
+_MAX_PROVIDER_CODE_LENGTH = 128
+
+
+def _safe_provider_code(value: object) -> str | None:
+    """限制外部 Provider 错误码的长度与字符集。"""
+    if not isinstance(value, (str, int)):
+        return None
+    code = _PROVIDER_CODE_CHARS.sub("", str(value))[:_MAX_PROVIDER_CODE_LENGTH]
+    return code or None
 
 
 def sanitize_error_message(text: str, *, limit: int = _MAX_SUMMARY_LENGTH) -> str:
@@ -129,6 +145,7 @@ class ProviderFailure:
     provider_code: str | None = None
     retryable: bool | None = None
     message: str = ""
+    stage: str = "provider_request"
 
 
 class ProviderError(Exception):
@@ -154,10 +171,10 @@ class ProviderError(Exception):
         self.retry_after = self._retry_seconds(retry_after)
         self.error_type = error_type or type(self).__name__
         self.cause_type = cause_type
-        self.provider_code = provider_code
+        self.provider_code = _safe_provider_code(provider_code)
         self.retryable = retryable
 
-    def diagnostic(self, *, retryable: bool | None = None) -> ProviderFailure:
+    def diagnostic(self, *, retryable: bool | None = None, stage: str = "provider_request") -> ProviderFailure:
         """构建脱敏后的结构化诊断快照。"""
         return ProviderFailure(
             error_type=self.error_type,
@@ -166,6 +183,7 @@ class ProviderError(Exception):
             provider_code=self.provider_code,
             retryable=self.retryable if retryable is None else retryable,
             message=sanitize_error_message(str(self)),
+            stage=stage,
         )
 
     @staticmethod
@@ -178,7 +196,30 @@ class ProviderError(Exception):
 
     @classmethod
     def from_exception(cls, error: Exception) -> ProviderError:
+        cause = error.__cause__ or error.__context__
+        if cause is error:
+            cause = None
         if isinstance(error, cls):
+            # 已包装的 ProviderError 可能已丢失底层诊断；仅补充缺失字段。
+            if cause is not None:
+                if error.cause_type is None:
+                    error.cause_type = type(cause).__name__
+                if error.error_type == "ProviderError":
+                    error.error_type = type(cause).__name__
+                if error.status_code is None:
+                    status = getattr(cause, "status_code", None)
+                    if not isinstance(status, int):
+                        status = getattr(getattr(cause, "response", None), "status_code", None)
+                    if isinstance(status, int):
+                        error.status_code = status
+                if error.provider_code is None:
+                    code = getattr(cause, "code", None)
+                    body = getattr(cause, "body", None)
+                    if not code and isinstance(body, dict):
+                        details = body.get("error", body)
+                        if isinstance(details, dict):
+                            code = details.get("code")
+                    error.provider_code = _safe_provider_code(code)
             return error
 
         response = getattr(error, "response", None)

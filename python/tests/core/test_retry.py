@@ -89,13 +89,39 @@ def test_http_503_status_is_preserved():
 
 def test_error_summary_is_redacted_and_bounded():
     message = (
-        "Authorization: Bearer sk-supersecret api_key=abc123 password=hunter2\n"
+        "Authorization: Bearer sk-supersecret "
+        "Authorization: Basic dXNlcjpwYXNz "
+        "api_key=abc123 password=hunter2\n"
         "token=plain-secret " + "x" * 2000
     )
     failure = ProviderError.from_exception(ValueError(message)).diagnostic(retryable=False)
     assert "supersecret" not in failure.message
+    assert "dXNlcjpwYXNz" not in failure.message
     assert "abc123" not in failure.message
     assert "hunter2" not in failure.message
     assert "plain-secret" not in failure.message
     assert "\n" not in failure.message
     assert len(failure.message) <= 512
+
+
+def test_provider_code_is_bounded_and_restricted():
+    assert ProviderError("x", provider_code="rate_limit_exceeded").provider_code == "rate_limit_exceeded"
+    assert ProviderError("x", provider_code="rate limit\n<bad>" + "x" * 200).provider_code == (
+        "ratelimitbad" + "x" * 116
+    )
+    assert ProviderError("x", provider_code=None).provider_code is None
+
+
+def test_wrapped_provider_error_recovers_cause_diagnostics():
+    request = httpx.Request("POST", "https://example.test")
+    response = httpx.Response(503, request=request)
+    with pytest.raises(httpx.HTTPStatusError) as raised:
+        response.raise_for_status()
+    wrapped = ProviderError("wrapped", status_code=None)
+    wrapped.__cause__ = raised.value
+
+    error = ProviderError.from_exception(wrapped)
+    failure = error.diagnostic()
+    assert failure.error_type == "HTTPStatusError"
+    assert failure.cause_type == "HTTPStatusError"
+    assert failure.status_code == 503

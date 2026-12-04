@@ -463,6 +463,9 @@ class AntigravityProvider(OpenAIProvider):
                             raise ProviderError(
                                 f"{failure}: {detail}" if detail else str(failure),
                                 status_code=failure.status_code, retry_after=failure.retry_after,
+                                error_type=failure.error_type,
+                                cause_type=failure.cause_type or type(error).__name__,
+                                provider_code=failure.provider_code,
                             ) from error
                     async with closing_stream(self._stream_response(response)) as stream:
                         async for chunk in stream:

@@ -140,7 +140,7 @@ async def _request_model(
                     error = ProviderError.from_exception(cause)
                     emit(MessageEnd(
                         attempt_id, "discarded", "error", usage=usage_pairs,
-                        failure=error.diagnostic(retryable=False),
+                        failure=error.diagnostic(retryable=False, stage="message_commit"),
                     ))
                     raise
                 emit(committed)

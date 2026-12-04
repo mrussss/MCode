@@ -49,34 +49,45 @@ def _usage(rows: list[dict], requests: int | None, retries: int | None, complete
 
 
 def _provider_failures(rows: list[dict], complete: bool) -> dict:
-    """汇总 Provider 失败；信息不完整时返回 null 而不是伪造零值。"""
+    """汇总 Provider 失败。
+
+    complete 表示 Trace 校验通过，且每条失败尝试都带有可识别的 failure_stage。
+    retryable 表示错误是否符合重试策略，不代表本次实际执行了重试。
+    message_commit 等非 Provider 阶段的失败只计入 excluded_failures。
+    """
+    unknown = {
+        "requests": None, "retryable": None, "non_retryable": None, "unknown_retryability": None,
+        "by_error_type": None, "by_status_code": None, "unknown_status_code": None,
+        "excluded_failures": None, "complete": False,
+    }
     if not rows:
-        return {
-            "requests": None, "retryable": None, "non_retryable": None, "unknown_retryability": None,
-            "by_error_type": None, "by_status_code": None, "unknown_status_code": None, "complete": False,
-        }
+        return unknown
     failed = [
         row for row in rows
         if row["event"] == "model_attempt_ended" and row.get("stop_reason") == "error"
     ]
-    diagnostics_complete = complete and all(isinstance(row.get("error_type"), str) for row in failed)
+    stages = {row.get("failure_stage") for row in failed}
+    diagnostics_complete = (
+        complete and stages <= {"provider_request", "message_commit"}
+        and all(isinstance(row.get("error_type"), str) for row in failed
+                if row.get("failure_stage") == "provider_request")
+    )
     if not diagnostics_complete:
-        return {
-            "requests": None, "retryable": None, "non_retryable": None, "unknown_retryability": None,
-            "by_error_type": None, "by_status_code": None, "unknown_status_code": None, "complete": False,
-        }
+        return unknown
 
-    retryable = sum(row.get("retryable") is True for row in failed)
-    non_retryable = sum(row.get("retryable") is False for row in failed)
-    statuses = [row.get("status_code") for row in failed]
+    provider_rows = [row for row in failed if row.get("failure_stage") == "provider_request"]
+    retryable = sum(row.get("retryable") is True for row in provider_rows)
+    non_retryable = sum(row.get("retryable") is False for row in provider_rows)
+    statuses = [row.get("status_code") for row in provider_rows]
     return {
-        "requests": len(failed),
+        "requests": len(provider_rows),
         "retryable": retryable,
         "non_retryable": non_retryable,
-        "unknown_retryability": len(failed) - retryable - non_retryable,
-        "by_error_type": dict(Counter(row["error_type"] for row in failed)),
+        "unknown_retryability": len(provider_rows) - retryable - non_retryable,
+        "by_error_type": dict(Counter(row["error_type"] for row in provider_rows)),
         "by_status_code": dict(Counter(str(status) for status in statuses if type(status) is int)),
         "unknown_status_code": sum(type(status) is not int for status in statuses),
+        "excluded_failures": len(failed) - len(provider_rows),
         "complete": True,
     }
 

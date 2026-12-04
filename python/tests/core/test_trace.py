@@ -158,6 +158,7 @@ def test_trace_records_sanitized_provider_failure(tmp_path):
         "RateLimitError", "ReadTimeout", 429, "rate_limit_exceeded",
     )
     assert failure["retryable"] is True
+    assert failure["failure_stage"] == "provider_request"
     assert by_name["retry_started"]["error_message"]
     assert by_name["retry_ended"]["final_error"]
     assert by_name["run_finished"]["error"] and by_name["run_finished"]["error_type"] == "ProviderError"

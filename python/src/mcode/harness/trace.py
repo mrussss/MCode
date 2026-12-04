@@ -135,6 +135,7 @@ class RunTracer:
                     "error_type": failure.error_type, "cause_type": failure.cause_type,
                     "status_code": failure.status_code, "provider_code": failure.provider_code,
                     "retryable": failure.retryable, "error_summary": failure.message,
+                    "failure_stage": failure.stage,
                 }
                 run.write(
                     "model_attempt_ended", attempt_id=event.attempt_id, status=event.status,

@@ -26,10 +26,11 @@ def test_provider_failure_statistics_are_summarized(tmp_path):
         {"event": "model_attempt_started", "attempt_id": 1},
         {"event": "model_attempt_ended", "attempt_id": 1, "status": "discarded", "stop_reason": "error",
          "error_type": "RateLimitError", "status_code": 429, "provider_code": "rate_limit_exceeded",
-         "retryable": True},
+         "retryable": True, "failure_stage": "provider_request"},
         {"event": "model_attempt_started", "attempt_id": 2},
         {"event": "model_attempt_ended", "attempt_id": 2, "status": "discarded", "stop_reason": "error",
-         "error_type": "APITimeoutError", "status_code": None, "retryable": True},
+         "error_type": "APITimeoutError", "status_code": None, "retryable": True,
+         "failure_stage": "provider_request"},
         {"event": "model_attempt_started", "attempt_id": 3},
         {"event": "model_attempt_ended", "attempt_id": 3, "status": "committed", "stop_reason": "completed"},
         {"event": "run_finished", "duration_ms": 1000, "error": "rate limited", "error_type": "ProviderError"},
@@ -44,8 +45,32 @@ def test_provider_failure_statistics_are_summarized(tmp_path):
     assert failures == {
         "requests": 2, "retryable": 2, "non_retryable": 0, "unknown_retryability": 0,
         "by_error_type": {"RateLimitError": 1, "APITimeoutError": 1},
-        "by_status_code": {"429": 1}, "unknown_status_code": 1, "complete": True,
+        "by_status_code": {"429": 1}, "unknown_status_code": 1,
+        "excluded_failures": 0, "complete": True,
     }
+
+
+def test_message_commit_failure_is_not_counted_as_provider_failure(tmp_path):
+    run_id = str(uuid4())
+    state = RunState(run_id, RunStatus.FAILED, datetime.now(UTC))
+    rows = [
+        {"event": "run_started"},
+        {"event": "model_attempt_started", "attempt_id": 1},
+        {"event": "model_attempt_ended", "attempt_id": 1, "status": "discarded", "stop_reason": "error",
+         "error_type": "SessionPersistenceError", "retryable": False,
+         "failure_stage": "message_commit"},
+        {"event": "run_finished", "duration_ms": 1000},
+        {"event": "run_summary", "model_attempts": 1, "tool_calls": 0, "tool_statuses": {}, "retries": 0},
+    ]
+    _write_trace(tmp_path, run_id, rows)
+    metrics = collect_metrics(
+        tmp_path, task_id="t", model="m", state=state, session_id=None, adapter_error=None,
+    )
+    failures = metrics["provider_failures"]
+    assert failures["requests"] == 0
+    assert failures["by_error_type"] == {}
+    assert failures["excluded_failures"] == 1
+    assert failures["complete"] is True
 
 
 def test_incomplete_trace_does_not_fake_provider_statistics(tmp_path):
