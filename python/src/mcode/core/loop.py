@@ -49,6 +49,7 @@ async def _request_model(
     max_output_tokens: int | None,
 ) -> tuple[Message, list[ToolCall]]:
     async def consume(attempt_id: int, view: list[Message]) -> tuple[Message, list[ToolCall]]:
+        nonlocal usage_pairs
         options = {"max_tokens": max_output_tokens} if max_output_tokens is not None else {}
         async with closing_stream(provider.astream_events(view, tools=tools, signal=token, **options)) as stream:
             async for event in stream:
@@ -64,6 +65,10 @@ async def _request_model(
                         raise failure.failure
                     case StreamDoneEvent(message=message, usage=usage):
                         metadata = message.metadata or {}
+                        reported_usage = usage if usage is not None else metadata.get("usage")
+                        if isinstance(reported_usage, dict):
+                            usage_pairs = tuple((key, value) for key, value in reported_usage.items()
+                                                if isinstance(key, str) and type(value) is int)
                         reason = metadata.get("stop_reason")
                         if reason in (TurnOutcome.ABORTED, "cancelled"):
                             token.cancel("external")
@@ -82,6 +87,7 @@ async def _request_model(
         raise ProviderError("Model stream ended without a terminal event", transient=True)
 
     retry = 0
+    retries_dispatched = 0
     retry_started = False
     success = False
     final_error = None
@@ -89,35 +95,32 @@ async def _request_model(
         while not token.is_cancelled():
             view = await token.run(prepare)
             attempt_id = next_attempt()
+            retries_dispatched += int(retry > 0)
+            usage_pairs = ()
             emit(MessageStart(attempt_id))
             try:
                 message, calls = await token.run(lambda: consume(attempt_id, view))
                 metadata = message.metadata or {}
-                usage = metadata.get("usage")
-                usage_pairs = tuple(
-                    (key, value) for key, value in usage.items()
-                    if isinstance(key, str) and type(value) is int
-                ) if isinstance(usage, dict) else ()
                 committed = MessageEnd(
                     attempt_id, "committed", str(metadata.get("stop_reason") or "completed"),
                     message.text_content, str(metadata.get("reasoning_content") or ""), usage_pairs,
                 )
             except RunCancelled:
-                emit(MessageEnd(attempt_id, "discarded", "cancelled"))
+                emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
                 raise
             except asyncio.CancelledError:
                 if asyncio.current_task().cancelling():
                     raise
                 token.cancel("external")
-                emit(MessageEnd(attempt_id, "discarded", "cancelled"))
+                emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
                 raise RunCancelled(token.reason) from None
             except Exception as cause:
                 if token.is_cancelled():
-                    emit(MessageEnd(attempt_id, "discarded", "cancelled"))
+                    emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
                     raise RunCancelled(token.reason) from cause
                 error = ProviderError.from_exception(cause)
                 final_error = str(error)
-                emit(MessageEnd(attempt_id, "discarded", "error"))
+                emit(MessageEnd(attempt_id, "discarded", "error", usage=usage_pairs))
                 delay = policy.delay_ms(retry + 1, error)
                 if delay is None:
                     raise error
@@ -130,7 +133,7 @@ async def _request_model(
                 try:
                     await commit(message)
                 except Exception:
-                    emit(MessageEnd(attempt_id, "discarded", "error"))
+                    emit(MessageEnd(attempt_id, "discarded", "error", usage=usage_pairs))
                     raise
                 emit(committed)
                 success = True
@@ -144,7 +147,7 @@ async def _request_model(
         raise
     finally:
         if retry_started:
-            emit(AutoRetryEnd(success, retry, None if success else final_error))
+            emit(AutoRetryEnd(success, retries_dispatched, None if success else final_error))
 
 
 async def run_agent_loop(

@@ -435,7 +435,7 @@ async def test_provider_close_on_abort_and_retry_wait_cancellation():
         result = await running
     assert result.state.status == RunStatus.CANCELLED
     assert len(provider.requests) == 1
-    assert [event.final_error for event in events if isinstance(event, AutoRetryEnd)] == ["user"]
+    assert [(event.attempt, event.final_error) for event in events if isinstance(event, AutoRetryEnd)] == [(0, "user")]
     assert asyncio.all_tasks() == tasks_before
 
 

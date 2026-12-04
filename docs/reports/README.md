@@ -6,6 +6,7 @@
 | 02 | [Terminal-Bench 2.1 阶段一评测环境准备](02_terminal_bench_phase1.md) | Harbor、Docker / WSL、Oracle 五题及 Verifier 结果 |
 | 03 | [Terminal-Bench 2.1 模型与统计兼容性检查](03_terminal_bench_model_trace.md) | DeepSeek 请求配置、RunTracer 与 Usage 计量 |
 | 04 | [Terminal-Bench 2.1 Harbor Adapter 开发验收](04_terminal_bench_adapter.md) | 宿主机接入、容器工具、会话与指标 |
+| 05 | [Terminal-Bench 2.1 Adapter 完善与验收](05_terminal_bench_adapter_validation.md) | 镜像核验、并行工具、后台任务、Usage 与真实冒烟 |
 
 新增报告采用 `NN_topic.md` 命名，编号按递增顺序分配，主题用简短英文小写和下划线表达。报告正文用中文，保留原有英文技术术语，并沿用 [统一报告模板](REPORT_TEMPLATE.md) 的 0–9 节。
 

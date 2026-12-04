@@ -16,7 +16,7 @@ from mcode.context import ContextManager, ContextRequest
 from mcode.context.bridge import instruction
 from mcode.core.callbacks import PreparedRequest, RequestInfo
 from mcode.core.cancellation import CancellationToken, RunCancelled
-from mcode.core.events import AgentEnd, AgentStart, ContextCompacted, ContextWarning, Event
+from mcode.core.events import AgentEnd, AgentStart, CompactionRequest, ContextCompacted, ContextWarning, Event
 from mcode.core.hooks import HookRegistry
 from mcode.core.loop import ModelProvider, run_agent_loop
 from mcode.core.message_queue import MessageQueue, QueueMode
@@ -305,11 +305,25 @@ class Harness:
                 request, raw_tokens = last_estimate
                 self.context.estimator.calibrate(request, usage, raw_tokens)
 
+        summary_attempt = 0
+
         async def summarize(messages: list[dict], output_tokens: int) -> str:
+            nonlocal summary_attempt
             assert isinstance(self._provider, LLM)
-            response = await self._provider.achat(
-                [Message.model_validate(message) for message in messages], tools=[], max_tokens=output_tokens,
-            )
+            inputs = [Message.model_validate(message) for message in messages]
+            summary_attempt += 1
+            attempt_id = summary_attempt
+            await self._notify(CompactionRequest(attempt_id, "started"), observers, delivery)
+            try:
+                response = await self._provider.achat(inputs, tools=[], max_tokens=output_tokens)
+            except (asyncio.CancelledError, RunCancelled):
+                await self._notify(CompactionRequest(attempt_id, "cancelled"), observers, delivery)
+                raise
+            except Exception:
+                await self._notify(CompactionRequest(attempt_id, "failed"), observers, delivery)
+                raise
+            usage = tuple((response.usage or {}).items())
+            await self._notify(CompactionRequest(attempt_id, "completed", usage), observers, delivery)
             return response.content
 
         async def prepare(messages: list[Message], info: RequestInfo) -> PreparedRequest:

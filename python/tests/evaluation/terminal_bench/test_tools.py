@@ -109,8 +109,10 @@ def test_ls_search_and_serial_registration(tmp_path):
     async def run():
         env = FakeEnvironment(tmp_path)
         registry = HarborToolRegistry(env, str(tmp_path))
-        assert {tool.name for tool in registry.list()} == {"bash", "read", "write", "edit", "ls", "search"}
-        assert not any(tool.parallel_safe for tool in registry.list())
+        assert {tool.name for tool in registry.list()} == {
+            "bash", "read", "write", "edit", "ls", "search", "background_status", "background_kill",
+        }
+        assert {tool.name for tool in registry.list() if tool.parallel_safe} == {"read", "ls", "search", "background_status"}
         assert "[empty directory]" in (await call(registry, "ls")).content
         (tmp_path / ".git").mkdir()
         (tmp_path / ".git" / "secret.txt").write_text("needle")
@@ -153,4 +155,44 @@ def test_bash_exit_truncation_timeout_and_cancellation(tmp_path):
         changed = await call(registry, "bash", command="cd / && pwd")
         assert "stdout:\n/\n" in changed.content
         assert str(tmp_path) in (await call(registry, "bash", command="pwd")).content
+    asyncio.run(run())
+
+
+def test_background_isolation_output_and_abort(tmp_path):
+    import json
+
+    async def run():
+        environment = FakeEnvironment(tmp_path)
+        registry = HarborToolRegistry(environment, str(tmp_path))
+        registry.background.root = str(tmp_path / "jobs")
+        other_registry = HarborToolRegistry(environment, str(tmp_path))
+
+        async def wait_for_status(job_id, predicate):
+            async with asyncio.timeout(4):
+                while True:
+                    snapshot = json.loads((await call(registry, "background_status", job_id=job_id)).content)
+                    if predicate(snapshot):
+                        return snapshot
+                    await asyncio.sleep(.02)
+
+        try:
+            completed = json.loads((await call(
+                registry, "bash", command="printf '%05000dlast' 0; printf failure >&2; exit 7", run_in_background=True,
+            )).content)["job_id"]
+            status = await wait_for_status(completed, lambda row: row["status"] != "running")
+            assert status["status"] == "failed" and status["exit_code"] == 7
+            assert status["stdout"].endswith("last") and status["stdout_truncated"]
+            assert len(status["stdout"]) == 4096 and status["stderr"] == "failure"
+
+            running = json.loads((await call(
+                registry, "bash", command="echo ready; sleep 20", run_in_background=True,
+            )).content)["job_id"]
+            assert (await call(other_registry, "background_status", job_id=running)).error_code == "job_not_found"
+            await wait_for_status(running, lambda row: row["stdout"] == "ready\n")
+            await registry.background.abort()
+            status = await wait_for_status(running, lambda row: row["status"] != "running")
+            assert status["status"] == "cancelled"
+        finally:
+            await registry.background.abort()
+
     asyncio.run(run())

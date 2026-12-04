@@ -13,21 +13,16 @@ from uuid import uuid4
 from harbor.environments.base import BaseEnvironment
 
 from mcode.coding.tools.inputs import (
-    BASH_SECONDS, FILE_BYTES, TEXT_BYTES, EditArgs, Input, ListArgs, ReadArgs, SearchArgs, WriteArgs,
+    BASH_SECONDS, FILE_BYTES, TEXT_BYTES, BackgroundJobArgs, BashArgs, EditArgs, ListArgs, ReadArgs, SearchArgs, WriteArgs,
 )
 from mcode.core.tools.catalog import ToolRegistry, ToolResult, ToolSpec
-from pydantic import Field
 
 from . import container_files as files
+from .background import HarborBackgroundRunner
 
 _BASH_OUTPUT = 7 * 1024
 _SHARD_BYTES = 24 * 1024  # Exec uses argv, where a single argument cannot hold a 1 MiB payload.
 _ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-Z\\-_])")
-
-
-class HarborBashArgs(Input):
-    command: str = Field(min_length=1, max_length=8192, pattern=r"^[^\x00]+$")
-    timeout: int = Field(BASH_SECONDS, ge=1, le=BASH_SECONDS)
 
 
 def _bounded(text: str, limit: int = TEXT_BYTES) -> str:
@@ -76,15 +71,18 @@ class HarborToolRegistry(ToolRegistry):
         super().__init__()
         self.environment = environment
         self.cwd = cwd
+        self.background = HarborBackgroundRunner(environment, cwd)
         for name, description, model, handler in (
             ("read", "Read a page of a UTF-8 container file.", ReadArgs, self._read),
             ("write", "Atomically write a UTF-8 file in the container.", WriteArgs, self._write),
             ("edit", "Apply exact non-overlapping replacements to a container file.", EditArgs, self._edit),
             ("ls", "List the container directory's direct children.", ListArgs, self._ls),
             ("search", "Search text in a container file or directory.", SearchArgs, self._search),
-            ("bash", "Run Bash from the initial container directory.", HarborBashArgs, self._bash),
+            ("background_status", "Read a trial background job status and output.", BackgroundJobArgs, self._background_status),
+            ("background_kill", "Stop a trial background job.", BackgroundJobArgs, self._background_kill),
+            ("bash", "Run Bash from the initial container directory.", BashArgs, self._bash),
         ):
-            self.register(ToolSpec(name, description, model, handler))
+            self.register(ToolSpec(name, description, model, handler, parallel_safe=name in {"read", "ls", "search", "background_status"}))
 
     def _path(self, path: str) -> str:
         if not path or "\0" in path:
@@ -186,7 +184,25 @@ class HarborToolRegistry(ToolRegistry):
         except (RuntimeError, ValueError) as exc:
             return ToolResult(f"Search failed: {exc}", True, "search_failed")
 
-    async def _bash(self, args: HarborBashArgs, _context) -> ToolResult:
+    async def _background_status(self, args: BackgroundJobArgs, _context) -> ToolResult:
+        return self._job_result(await self.background.status(args.job_id))
+
+    async def _background_kill(self, args: BackgroundJobArgs, _context) -> ToolResult:
+        return self._job_result(await self.background.cancel(args.job_id))
+
+    @staticmethod
+    def _job_result(snapshot: dict | None) -> ToolResult:
+        if snapshot is None:
+            return ToolResult("Background job not found in this trial.", True, "job_not_found")
+        return ToolResult(json.dumps(snapshot, ensure_ascii=False))
+
+    async def _bash(self, args: BashArgs, _context) -> ToolResult:
+        if args.run_in_background:
+            try:
+                job_id = await self.background.start(args.command)
+                return ToolResult(json.dumps({"job_id": job_id, "status": "running"}))
+            except RuntimeError as error:
+                return ToolResult(str(error), True, "bash_failed")
         directory = f"/tmp/mcode-bash-{uuid4().hex}"
         command = shlex.join(["bash", "-c", files.BASH, "bash", directory, str(args.timeout), args.command])
         task = asyncio.create_task(self.environment.exec(command, cwd=self.cwd, timeout_sec=args.timeout + 8))

@@ -14,7 +14,7 @@ from uuid import UUID
 from my_agent_llm.models import TurnOutcome
 
 from mcode.core.events import (
-    AgentEnd, AgentStart, AutoRetryEnd, AutoRetryStart, ContextCompacted, Event,
+    AgentEnd, AgentStart, AutoRetryEnd, AutoRetryStart, CompactionRequest, ContextCompacted, Event,
     MessageEnd, MessageStart, ToolCallEnd, ToolCallStart, ToolCallUpdate,
 )
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 _RECORDED_EVENTS = (
     AgentStart, AgentEnd, MessageStart, MessageEnd, ToolCallStart, ToolCallEnd,
-    ToolCallUpdate, ContextCompacted, AutoRetryStart, AutoRetryEnd,
+    ToolCallUpdate, ContextCompacted, CompactionRequest, AutoRetryStart, AutoRetryEnd,
 )
 _STOP_REASONS = {reason.value for reason in TurnOutcome} | {"blocked", "cancelled", "error", "tool_terminated"}
 
@@ -44,6 +44,8 @@ class _Run:
     seq: int = 0
     started: float | None = None
     attempts: dict[int, float] = field(default_factory=dict)
+    compaction_attempts: dict[int, float] = field(default_factory=dict)
+    compaction_requests: int = 0
     tools: dict[str, float] = field(default_factory=dict)
     approvals: dict[str, float] = field(default_factory=dict)
     usage: Counter[str] = field(default_factory=Counter)
@@ -115,6 +117,7 @@ class RunTracer:
                     attempt_statuses=dict(run.attempt_statuses), usage=dict(run.usage),
                     tool_calls=run.tool_calls, tool_statuses=dict(run.tool_statuses), retries=run.retries,
                     compactions=run.compactions, compaction_token_delta=run.compaction_token_delta,
+                    compaction_requests=run.compaction_requests, compaction_retries=0,
                 )
             case MessageStart():
                 run.attempts[event.attempt_id] = now
@@ -146,6 +149,16 @@ class RunTracer:
                     "tool_call_ended", tool_call_id=event.tool_call_id, tool_name=event.tool_name,
                     status=event.status, error_code=event.error_code,
                     tool_call_elapsed_ms=_elapsed(run.tools.pop(event.tool_call_id, None), now),
+                )
+            case CompactionRequest(status="started"):
+                run.compaction_attempts[event.attempt_id] = now
+                run.compaction_requests += 1
+                run.write("compaction_request_started", attempt_id=event.attempt_id)
+            case CompactionRequest():
+                run.write(
+                    "compaction_request_ended", attempt_id=event.attempt_id, status=event.status,
+                    attempt_elapsed_ms=_elapsed(run.compaction_attempts.pop(event.attempt_id, None), now),
+                    usage={key: count for key, count in event.usage if isinstance(key, str) and type(count) is int},
                 )
             case ContextCompacted():
                 run.compactions += 1

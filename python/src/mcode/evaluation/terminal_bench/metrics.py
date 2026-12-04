@@ -18,6 +18,36 @@ def _paired(rows: list[dict], name: str, key: str) -> bool:
     )
 
 
+def _usage(rows: list[dict], requests: int | None, retries: int | None, complete: bool) -> dict:
+    totals = Counter()
+    observed = 0
+    for row in rows:
+        usage = row.get("usage")
+        if not isinstance(usage, dict):
+            continue
+        prompt = usage.get("prompt_tokens")
+        output = usage.get("completion_tokens")
+        total = usage.get("total_tokens")
+        cache = usage.get("cache_read_tokens", 0)
+        if not all(type(value) is int and value >= 0 for value in (prompt, output, total, cache)):
+            continue
+        if prompt + cache + output != total:
+            continue
+        totals.update({
+            "prompt_tokens_non_cached": prompt, "cache_read_tokens": cache, "input_tokens_total": prompt + cache,
+            "completion_tokens": output, "total_tokens": total,
+        })
+        observed += 1
+    missing = max(0, requests - observed) if requests is not None else None
+    return {
+        **{key: totals[key] if observed else None for key in (
+            "prompt_tokens_non_cached", "cache_read_tokens", "input_tokens_total", "completion_tokens", "total_tokens",
+        )},
+        "requests": requests, "retries": retries, "usage_missing_attempts": missing,
+        "usage_complete": complete and missing == 0 and observed <= requests,
+    }
+
+
 def collect_metrics(
     root: Path, *, task_id: str, model: str | None, state: RunState | None,
     session_id: str | None, adapter_error: str | None,
@@ -55,19 +85,25 @@ def collect_metrics(
         and summary.get("tool_statuses") == statuses
     )
 
-    observed = []
-    for row in rows:
-        usage = row.get("usage")
-        if row["event"] != "model_attempt_ended" or not isinstance(usage, dict):
-            continue
-        if all(type(usage.get(key)) is int and usage[key] >= 0
-               for key in ("prompt_tokens", "completion_tokens", "total_tokens")):
-            cache = usage.get("cache_read_tokens", 0)  # OpenAI-compatible provider omits a confirmed zero.
-            if type(cache) is int and cache >= 0:
-                observed.append((usage["prompt_tokens"], cache, usage["completion_tokens"], usage["total_tokens"]))
-    prompt, cache, output, total = map(sum, zip(*observed)) if observed else (None, None, None, None)
-    missing = attempts - len(observed) if rows else None
-    usage_complete = complete and missing == 0 and attempts > 0
+    main_rows = [row for row in rows if row["event"] == "model_attempt_ended"]
+    compaction_rows = [row for row in rows if row["event"] == "compaction_request_ended"]
+    compaction_attempts = sum(row["event"] == "compaction_request_started" for row in rows)
+    instrumentation_present = "compaction_requests" in summary or bool(compaction_attempts)
+    compaction_complete = (
+        complete and summary.get("compaction_requests") == compaction_attempts
+        and _paired(rows, "compaction_request", "attempt_id")
+    )
+    main = _usage(main_rows, attempts if rows else None, summary.get("retries"), complete)
+    compaction = _usage(
+        compaction_rows, compaction_attempts if instrumentation_present else None,
+        summary.get("compaction_retries"), compaction_complete,
+    )
+    total = _usage(
+        main_rows + compaction_rows, attempts + compaction_attempts if instrumentation_present else None,
+        summary["retries"] + summary["compaction_retries"]
+        if "retries" in summary and "compaction_retries" in summary else None,
+        complete and compaction_complete,
+    )
     return {
         "schema_version": 1,
         "benchmark": "terminal-bench-2.1",
@@ -80,20 +116,18 @@ def collect_metrics(
         "stop_reason": state.stop_reason if state else None,
         "duration_ms": finished.get("duration_ms"),
         "model_attempts": attempts if rows else None,
-        "main_agent_usage": {
-            "prompt_tokens_non_cached": prompt, "cache_read_tokens": cache,
-            "input_tokens_total": prompt + cache if observed else None,
-            "completion_tokens": output, "total_tokens": total,
-        },
-        "usage_missing_attempts": missing,
-        "usage_complete": usage_complete,
-        "compaction_usage_included": False,
+        "main_agent_usage": main,
+        "compaction_usage": compaction,
+        "total_usage": total,
+        "usage_missing_attempts": total["usage_missing_attempts"] if instrumentation_present else main["usage_missing_attempts"],
+        "usage_complete": total["usage_complete"] and bool(total["requests"]),
+        "compaction_usage_included": instrumentation_present,
         "tools": {"tool_calls": tools if rows else None, "tool_statuses": dict(statuses)},
         "retries": summary.get("retries"),
         "compactions": summary.get("compactions"),
         "compaction_token_delta": summary.get("compaction_token_delta"),
-        "trace_complete": complete,
-        "trace": {"path": trace.as_posix() if trace_path and trace_path.is_file() else None, "complete": complete},
+        "trace_complete": complete and (not instrumentation_present or compaction_complete),
+        "trace": {"path": trace.as_posix() if trace_path and trace_path.is_file() else None, "complete": complete and (not instrumentation_present or compaction_complete)},
         "api_cost": None,
         "adapter_error": adapter_error,
     }
@@ -102,7 +136,7 @@ def collect_metrics(
 def populate_usage(context: AgentContext, metrics: dict) -> None:
     # Harbor's aggregate fields have no way to distinguish a partial sum from a complete one.
     if metrics["usage_complete"]:
-        usage = metrics["main_agent_usage"]
+        usage = metrics["total_usage"] if "total_usage" in metrics else metrics["main_agent_usage"]
         context.n_input_tokens = usage["input_tokens_total"]
         context.n_output_tokens = usage["completion_tokens"]
         context.n_cache_tokens = usage["cache_read_tokens"]

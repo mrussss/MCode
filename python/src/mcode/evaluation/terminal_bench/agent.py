@@ -22,6 +22,7 @@ from .tools import HarborToolRegistry
 
 _MODEL = "deepseek/deepseek-flash"
 _OUTPUT_TOKENS = 65_536
+_SDK_TIMEOUT_SECONDS = 120
 _SMOKE_INSTRUCTIONS = {
     "schemelike-metacircular-eval": "3af5f9567b62f93683db7518ec6fcb609f83796258aa02166b5a7091c5b69031",
     "kv-store-grpc": "f4b3facc199d5b1c78db6e603ffa29ec1b93a77ff7d291e1a92b42e6bf582bed",
@@ -63,7 +64,7 @@ class MCodeHarborAgent(BaseAgent):
         return Config(
             provider="deepseek", model="deepseek-flash", api_key=api_key,
             base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get("DEEPSEEK_BASE_URL") or None,
-            reasoning_effort="high", max_tokens=_OUTPUT_TOKENS, max_retries=0,
+            reasoning_effort="high", max_tokens=_OUTPUT_TOKENS, max_retries=0, timeout=_SDK_TIMEOUT_SECONDS,
         ), window
 
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
@@ -72,6 +73,7 @@ class MCodeHarborAgent(BaseAgent):
         tracer = RunTracer(root / "traces")
         session_id = None
         harness = None
+        tools = None
         model = None
         error = None
         final_text = ""
@@ -89,8 +91,9 @@ class MCodeHarborAgent(BaseAgent):
             cwd = (result.stdout or "").rstrip("\n")
             if result.return_code or not cwd.startswith("/") or "\n" in cwd:
                 raise RuntimeError("Could not determine the container working directory")
+            tools = HarborToolRegistry(environment, cwd)
             harness = Harness(
-                LLM(config), permission_gate=SandboxPermissionGate(), tools=HarborToolRegistry(environment, cwd),
+                LLM(config), permission_gate=SandboxPermissionGate(), tools=tools,
                 context_window=window, max_output_tokens=_OUTPUT_TOKENS,
                 model=config.model, provider_name=config.provider,
             )
@@ -128,6 +131,11 @@ class MCodeHarborAgent(BaseAgent):
             error = type(exc).__name__
             raise
         finally:
+            if tools is not None and (error or (harness.state and harness.state.status == "cancelled")):
+                try:
+                    await tools.background.abort()
+                except Exception:
+                    self.logger.exception("Could not stop trial background jobs before environment teardown")
             tracer.close()
             metrics = collect_metrics(
                 root, task_id=f"terminal-bench/{task}", model=model,

@@ -14,6 +14,7 @@ from harbor.environments.base import ExecResult
 from harbor.environments.docker.docker import DockerEnvironment
 from harbor.models.agent.context import AgentContext
 from mcode.evaluation.terminal_bench import agent as adapter
+from mcode.context import ContextManager
 
 _TASK = "schemelike-metacircular-eval"
 _INSTRUCTION = "Check a synthetic local workspace."
@@ -34,10 +35,28 @@ def isolated(monkeypatch):
     return environment
 
 
-def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated):
+@pytest.mark.parametrize("with_summary", [False, True])
+def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, with_summary):
     requests = []
+    summary_requests = []
+    if with_summary:
+        prepare = ContextManager.prepare
+        async def inject_summary(self, request, *, summarizer=None, **kwargs):
+            if not summary_requests:
+                assert await summarizer([{"role": "user", "content": "Summarize fixture"}], 1200) == "summary"
+            return await prepare(self, request, summarizer=summarizer, **kwargs)
+        monkeypatch.setattr(ContextManager, "prepare", inject_summary)
+
     async def respond(request):
+        assert request.extensions["timeout"]["read"] == 120
         body = json.loads(request.content)
+        if not body.get("stream"):
+            summary_requests.append(body)
+            return httpx.Response(200, json={
+                "id": "summary", "created": 1, "model": "deepseek-flash", "object": "chat.completion",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": "summary"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 7, "prompt_cache_hit_tokens": 3, "completion_tokens": 2, "total_tokens": 9},
+            })
         requests.append(body)
         first = len(requests) == 1
         delta = {"tool_calls": [{"index": 0, "id": "call_pwd", "type": "function", "function": {
@@ -96,7 +115,13 @@ def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated):
     assert (root / "sessions" / f"{metrics['session_id']}.jsonl").exists()
     assert metrics["tools"] == {"tool_calls": 1, "tool_statuses": {"success": 1}}
     assert metrics["model_attempts"] == 2 and metrics["trace_complete"] and metrics["usage_complete"]
-    assert (context.n_input_tokens, context.n_cache_tokens, context.n_output_tokens) == (24, 4, 8)
+    assert metrics["main_agent_usage"]["requests"] == 2
+    assert metrics["compaction_usage"]["requests"] == int(with_summary)
+    assert metrics["total_usage"]["requests"] == 2 + int(with_summary)
+    assert metrics["total_usage"]["usage_missing_attempts"] == 0
+    assert metrics["total_usage"]["retries"] == 0
+    expected = (31, 7, 10) if with_summary else (24, 4, 8)
+    assert (context.n_input_tokens, context.n_cache_tokens, context.n_output_tokens) == expected
     assert context.cost_usd is None and (root / "final_output.txt").read_text() == "Done"
 
 

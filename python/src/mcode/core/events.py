@@ -91,6 +91,13 @@ class ContextCompacted:
 
 
 @dataclass(frozen=True, slots=True)
+class CompactionRequest:
+    attempt_id: int
+    status: Literal["started", "completed", "failed", "cancelled"]
+    usage: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ContextWarning:
     message: str
 
@@ -98,5 +105,5 @@ class ContextWarning:
 type Event = (
     AgentStart | AgentEnd | MessageStart | MessageUpdate | MessageEnd
     | ToolCallStart | ToolCallUpdate | ToolCallEnd | AutoRetryStart | AutoRetryEnd
-    | ContextCompacted | ContextWarning
+    | ContextCompacted | CompactionRequest | ContextWarning
 )
