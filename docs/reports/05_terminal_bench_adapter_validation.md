@@ -1,5 +1,7 @@
 # Terminal-Bench 2.1 Adapter 完善与验收
 
+本报告记录历史 Adapter 实验。当前正式范围和启动条件见 [封版验收](06_terminal_bench_release_acceptance.md)。
+
 ## 0. 实验摘要
 
 恢复了八个工具、只读工具并行和后台任务管理，并将上下文压缩摘要请求纳入 Usage。89 个本地官方镜像通过了元数据与固定容器探针检查。模型执行范围限定在三个工程冒烟任务。
@@ -65,7 +67,16 @@ PYTHONPATH=src uv run --locked --group eval harbor run \
 
 52 次丢弃请求的耗时全部落在约 30 秒附近，符合原 SDK 超时。Adapter 将 SDK 超时从 30 秒调整到 120 秒。模型生成参数、Harbor Trial 超时和 Bash 超时沿用原配置。原始试验目录为 `~/mcode-terminal-bench-2.1/adapter-final.EM4UWC/jobs/`。
 
-120 秒复验仅重跑了 `write-compressor`。Run 正常结束，官方有效奖励为 `1.0`，Harbor 试验异常为 0。模型请求 15 次、重试 0、Usage 缺失 0。实际输入 311,055、缓存命中 306,944、输出 29,021，合计 340,076 Token。两次耗时 51.35 秒和 43.40 秒的请求均正常提交。工具调用 14 次，13 次成功，1 次工具错误。Trace 完整，Harbor 回填的总量与指标一致。运行前后没有容器或网络增量。另两题保留 30 秒配置的首轮结果。 [复验证据](artifacts/05_terminal_bench_adapter_smoke.json)
+该批次的 120 秒复验先重跑了 `write-compressor`。Run 正常结束，官方有效奖励为 `1.0`，Harbor 试验异常为 0。模型请求 15 次、重试 0、Usage 缺失 0。实际输入 311,055、缓存命中 306,944、输出 29,021，合计 340,076 Token。两次耗时 51.35 秒和 43.40 秒的请求均正常提交。工具调用 14 次，13 次成功，1 次工具错误。Trace 完整，Harbor 回填的总量与指标一致。运行前后没有容器或网络增量。[压缩题复验证据](artifacts/05_terminal_bench_adapter_smoke.json)
+
+在同一 SDK 超时配置下，Scheme 和 KV Store 后续也已各复验一次。两次 Trial 均来自提交 `3e891e2`，Harbor 无异常，Agent 正常完成，Trace 完整。本次收尾从现存结果补档。
+
+| Task | Verifier 奖励 | 模型请求 | 重试 | Usage 缺失 | 工具调用 | 已知 Token | Trial 耗时 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `schemelike-metacircular-eval` | 1.0 | 73 | 2 | 2 | 77 | 7,781,513 | 41 分 14 秒 |
+| `kv-store-grpc` | 1.0 | 10 | 0 | 0 | 10 | 45,284 | 55.789 秒 |
+
+Scheme 的五次成功请求超过 30 秒，最长 93.79 秒。其已知 Token 为已收到 Usage 的小计。KV Store 的 Usage 完整。 [120 秒原始结果摘要](artifacts/05_terminal_bench_sdk120_rerun.json)
 
 ## 9. 正式评测就绪状态
 

@@ -1,0 +1,92 @@
+{
+  "git_commit": "3e891e28730346be91aec00ec4935b94bdf4dc93",
+  "sdk_timeout_seconds": 120,
+  "tasks": {
+    "kv-store-grpc": {
+      "trial_id": "fffe9ab7-5a31-4b76-aa0a-67a7b91114e6",
+      "result_path": "jobs/kv-store-grpc/kv-store-grpc__emGvouk/result.json",
+      "verifier_reward": 1.0,
+      "reward_valid": true,
+      "harbor_exception": null,
+      "run_id": "fe69a397-a2ee-4ba3-9b9a-89ca498fc4e3",
+      "run_status": "completed",
+      "stop_reason": "completed",
+      "trial_elapsed_seconds": 55.789,
+      "run_elapsed_seconds": 32.395,
+      "usage": {
+        "prompt_tokens_non_cached": 3541,
+        "cache_read_tokens": 39424,
+        "input_tokens_total": 42965,
+        "completion_tokens": 2319,
+        "total_tokens": 45284,
+        "requests": 10,
+        "retries": 0,
+        "usage_missing_attempts": 0,
+        "usage_complete": true
+      },
+      "tools": {
+        "tool_calls": 10,
+        "tool_statuses": {
+          "success": 9,
+          "error": 1
+        }
+      },
+      "trace_complete": true,
+      "attempts_over_30_seconds": []
+    },
+    "schemelike-metacircular-eval": {
+      "trial_id": "b45bdc5b-9940-49ac-b0f2-a22aee7d376e",
+      "result_path": "jobs/schemelike-metacircular-eval/schemelike-metacircular-eval__oiYPea3/result.json",
+      "verifier_reward": 1.0,
+      "reward_valid": true,
+      "harbor_exception": null,
+      "run_id": "c5ea782d-0556-4456-a891-f50ef20c4ae3",
+      "run_status": "completed",
+      "stop_reason": "completed",
+      "trial_elapsed_seconds": 2474.444,
+      "run_elapsed_seconds": 1834.952,
+      "usage": {
+        "prompt_tokens_non_cached": 41983,
+        "cache_read_tokens": 7612928,
+        "input_tokens_total": 7654911,
+        "completion_tokens": 126602,
+        "total_tokens": 7781513,
+        "requests": 73,
+        "retries": 2,
+        "usage_missing_attempts": 2,
+        "usage_complete": false
+      },
+      "tools": {
+        "tool_calls": 77,
+        "tool_statuses": {
+          "success": 74,
+          "timed_out": 2,
+          "invalid": 1
+        }
+      },
+      "trace_complete": true,
+      "attempts_over_30_seconds": [
+        {
+          "status": "committed",
+          "seconds": 36.7
+        },
+        {
+          "status": "committed",
+          "seconds": 93.79
+        },
+        {
+          "status": "committed",
+          "seconds": 82.51
+        },
+        {
+          "status": "committed",
+          "seconds": 33.36
+        },
+        {
+          "status": "committed",
+          "seconds": 71.18
+        }
+      ]
+    }
+  }
+}

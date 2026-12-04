@@ -1,5 +1,18 @@
 # Terminal-Bench 2.1 正式评测封版验收
 
+## 正式启动前收尾
+
+| 项目 | 验收结果 |
+| --- | --- |
+| Harbor 在线预检 | 通过。使用 `LITELLM_LOCAL_MODEL_COST_MAP=True` 启用随包价格表，避开远程价格表下载。Harbor 在线返回 `Dry run OK — 83 trial(s); nothing was run.`；另用在线任务包摘要对照清单，并用本地官方任务定义生成 83 项 Trial 配置，逐项无预检警告。 |
+| 运行环境 | Docker Engine 29.8.1，WSL2 内存总量 9.7 GiB，当时可用 5.2 GiB，Swap 可用约 2.8 GiB。许可任务的最高内存配置是 8 GiB，正式运行时需留意宿主内存压力。工作区文件系统可用 913 GiB，Docker 容器文件系统可用 874 GiB。Windows C: 与 D: 当时分别可用 67 GiB 与 195 GiB。89 个本地 Docker 镜像的 ID、RepoDigest、平台与层数全部重新核对通过。 |
+| 凭据与模型端点 | 宿主提供了非空凭据。针对固定端点 `https://api.deepseek.com` 的带认证 `GET /models` 在建立连接时超时。WSL 直连、现有代理和 Windows 直连均未收到 HTTP 响应。凭据有效性及模型可用性待端点恢复后确认。 |
+| 最终端到端冒烟 | 受端点连通性阻塞。本次尚未启动 `kv-store-grpc` 付费冒烟，也没有启动正式评测。已用 Harbor 配置解析确认只选 `terminal-bench/kv-store-grpc`、单 Trial、无 Harbor 重试的冒烟配置。端点和凭据验证通过后，使用同一封版提交与参数跑一次，结果放在 `$HOME/mcode-terminal-bench-2.1/final-smoke`。 |
+| 历史复验归档 | Scheme 和 KV Store 的既有 120 秒结果补档，两题官方奖励均为 1.0，Agent 均正常结束。见 [历史报告与证据](05_terminal_bench_adapter_validation.md#8-真实模型结果)。 |
+| 正式配置 | 固定 83 项题单、DeepSeek 官方端点、单 Trial 并发、超时与重试参数、结果目录和恢复规则。见本报告下方启动命令。 |
+
+封版运行代码与已验收的 `822147929bac8976ed56ac532a88a20134c83c35` 相同，本次收尾提交只更新文档和证据。正式评测实际使用的 Checkout 由本报告最后一次修改所在提交标识，并记录到每个 Job 的外层结果目录。启动条件仍包括模型端点可达及宿主凭据验证成功。
+
 ## 范围复审，83 项纳入
 
 初版的 12 项排除来自当时的范围策略。12 项均具备已核对的官方任务包摘要、镜像标签和指令哈希。本次逐项复核官方指令、容器夹具和 Verifier 的判分目标，恢复 6 项。新的 Pass@1 范围为 83 项，另外 6 项明确记为未评测。 [固定任务清单](../../python/src/mcode/evaluation/terminal_bench/task_scope.json) · [Harbor 配置](../../python/terminal-bench-2.1.yaml)
@@ -17,7 +30,7 @@
 
 新增范围一致性测试覆盖 89 项包版本和镜像、本次明确批准的 83 项，以及 Harbor 与 Adapter 的筛选一致性。全量 Python 回归 **316 项通过**。Harbor `--print-config` 通过，使用此前下载的官方元数据进行 native 配置校验得到 **83 项**，逐 Trial 预检无警告。恢复的 6 个镜像均通过真实 Docker 容器、真实 Adapter 和模拟 SDK 冒烟。探针核对工作目录、模型入口、Trace、宿主假凭据隔离与容器回收。既有错误诊断脱敏测试随全量测试通过。工具输出本身仍可能进入模型请求和日志，因此这里仅批准经复核的固定合成夹具。
 
-本次没有生成正式任务产物、运行官方 Verifier、调用真实模型或启动正式评测。此前在线 dry-run 的外部依赖待验证。Agent Loop、Provider、工具、镜像和官方 Verifier 沿用既有实现。
+本次没有生成正式任务产物、运行官方 Verifier、调用真实模型或启动正式评测。在线 Harbor 预检结果见本报告开头的收尾记录。Agent Loop、Provider、工具、镜像和官方 Verifier 沿用既有实现。
 
 ## 首轮离线验收，基线 77 项
 
@@ -78,12 +91,13 @@ Bash 前台继续限制为 120 秒。评测 Prompt 建议长任务交给后台�
 
 ## 正式启动与恢复
 
-从本报告所在的封版提交运行。可用 `git log -1 --format=%H -- docs/reports/06_terminal_bench_release_acceptance.md` 查出该提交。全轮固定 Checkout、题目范围、模型、端点和参数。先确保 Harbor Hub 可访问，并在宿主环境设置 `MCODE_API_KEY` 或 `DEEPSEEK_API_KEY`。保留同一套镜像标签到本地 ID 的映射。
+从本报告所在的封版提交运行。可用 `git log -1 --format=%H -- docs/reports/06_terminal_bench_release_acceptance.md` 查出该提交。全轮固定 Checkout、题目范围、模型、端点和参数。启动前确认 DeepSeek 连通性，并在宿主环境设置 `MCODE_API_KEY` 或 `DEEPSEEK_API_KEY`。保留同一套镜像标签到本地 ID 的映射。
 
 | 配置 | 值 |
 | --- | --- |
 | Harbor / Agent | 0.27.0 / `MCodeHarborAgent` |
 | 模型、Thinking | `deepseek/deepseek-flash`、`high` |
+| 模型端点 | `https://api.deepseek.com` |
 | Context / Max Output | 1,000,000 / 65,536 |
 | SDK | 120 秒、0 次重试 |
 | Agent 重试 | 最多 3 次，基准 2,000 ms，随机抖动 0.2，最大等待 60,000 ms |
@@ -96,11 +110,16 @@ Bash 前台继续限制为 120 秒。评测 Prompt 建议长任务交给后台�
 cd python
 umask 077
 export MCODE_CONTEXT_WINDOW=1000000
+export MCODE_BASE_URL=https://api.deepseek.com
+export LITELLM_LOCAL_MODEL_COST_MAP=True
 job_name="mcode-pass1-$(date -u +%Y%m%dT%H%M%SZ)"
+jobs_dir="$HOME/mcode-terminal-bench-2.1/formal"
+mkdir -p "$jobs_dir"
+git rev-parse HEAD > "$jobs_dir/$job_name.commit.txt"
 PYTHONPATH=src uv run --locked --group eval harbor jobs start \
   --config terminal-bench-2.1.yaml \
   --job-name "$job_name" \
-  --jobs-dir "$HOME/mcode-terminal-bench-2.1/formal"
+  --jobs-dir "$jobs_dir"
 ```
 
 Job 目录为 `$HOME/mcode-terminal-bench-2.1/formal/$job_name`。保存 Job `config.json`、`lock.json`、`result.json`，以及各 Trial 的 `result.json`、Verifier 日志和 `agent/mcode/` 下的 Trace、Session、`metrics.json`、`final_output.txt`。当前 Pass@1 的范围为 83 项，同步报告 6 项未评测。
@@ -109,8 +128,11 @@ Job 目录为 `$HOME/mcode-terminal-bench-2.1/formal/$job_name`。保存 Job `co
 
 ```bash
 cd python
+export MCODE_CONTEXT_WINDOW=1000000
+export MCODE_BASE_URL=https://api.deepseek.com
+export LITELLM_LOCAL_MODEL_COST_MAP=True
 PYTHONPATH=src uv run --locked --group eval harbor jobs resume \
   --job-path "$HOME/mcode-terminal-bench-2.1/formal/$job_name"
 ```
 
-可以结束开发并封版。启动前的剩余事项是确认外部服务可用，随后使用固定配置运行评测。
+代码与参数已封版。模型端点连通性和凭据验证通过后再做一次端到端冒烟，随后才能开始正式评测。
