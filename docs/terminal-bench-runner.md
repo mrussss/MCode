@@ -63,11 +63,15 @@ Harbor 自己的 `config.json`、`lock.json`、`result.json`、Trial 的 Verifie
 
 费用只做估算，不代表供应商实际账单。Runner 从 `agent/mcode/metrics.json` 读取 `total_usage`，按每百万 Token 的缓存输入、非缓存输入和输出价格计算。官方 DeepSeek 线路默认使用仓库既有的峰值价：缓存输入 `0.006`、非缓存输入 `0.3`、输出 `1.2` USD/百万 Token。
 
-百炼线路没有内置价格，费用字段保持为空。需要估算时显式传入三项价格：
+百炼线路内置 `deepseek-v4.1-flash-1017` 在北京地域（华北2）的峰值价：缓存输入 `0.006`、非缓存输入 `0.283`、输出 `1.131` USD/百万 Token。当前评测端点位于 `cn-beijing`，因此默认使用该价格；非高峰时段或其它地域的实际价格更低或不同。
+
+价格表已覆盖两条线路，正常运行时无需额外传参。只有使用自定义模型、地域或价格口径时，才需要显式覆盖三项价格：
 
 ```bash
 --cached-input-price 0.1 --input-price 0.2 --output-price 0.3
 ```
+
+三个价格参数必须同时给出；缺项会被拒绝，避免混用默认真实价格和自定义价格。
 
 Usage 缺失的模型请求会累计到 `usage_missing_attempts`，并在 `usage_complete` 中保留不完整标记。此时 Token 和费用只是已知小计，不能视为完整成本。对账仍以供应商账单为准。
 

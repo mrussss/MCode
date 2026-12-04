@@ -67,6 +67,11 @@ class Tariff:
 # Peak rates are used so the estimate is conservative.
 OFFICIAL_TARIFF = Tariff(cached_input=0.006, input=0.3, output=1.2)
 
+# Bailian's published peak rates for deepseek-v4.1-flash-1017 in the Beijing
+# region (华北2), which is the region of the configured evaluation endpoint.
+# Peak rates are used so the estimate is conservative.
+BAILIAN_TARIFF = Tariff(cached_input=0.006, input=0.283, output=1.131)
+
 
 @dataclass(frozen=True)
 class Route:
@@ -217,7 +222,7 @@ def resolve_route(provider: str, environ: dict[str, str], price_args: dict[str, 
         overrides.update({
             "MCODE_WIRE_MODEL": model, "MCODE_BASE_URL": base_url, "MCODE_API_KEY": api_key,
         })
-        tariff = None
+        tariff = BAILIAN_TARIFF
     else:
         raise RunnerError(f"Unknown provider: {provider}")
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from scripts.terminal_bench_runner import (
+    BAILIAN_TARIFF,
     OFFICIAL_TARIFF,
     RunnerError,
     Tariff,
@@ -90,7 +91,7 @@ def test_official_route_is_exclusive_and_priced():
         })
 
 
-def test_bailian_route_requires_https_and_accepts_prices():
+def test_bailian_route_requires_https_and_uses_default_prices():
     with pytest.raises(RunnerError, match="HTTPS"):
         resolve_route("bailian", {
             "MCODE_BASE_URL": "http://x.test", "MCODE_API_KEY": "secret",
@@ -98,8 +99,16 @@ def test_bailian_route_requires_https_and_accepts_prices():
     route = resolve_route("bailian", {
         "MCODE_BASE_URL": "https://provider.test/v1", "MCODE_API_KEY": "secret",
         "MCODE_WIRE_MODEL": "model-x",
-    }, {"cached_input": 0.1, "input": 0.2, "output": 0.3})
+    }, {"cached_input": None, "input": None, "output": None})
     assert route.model == "model-x"
+    assert route.tariff == BAILIAN_TARIFF
+    assert BAILIAN_TARIFF == Tariff(0.006, 0.283, 1.131)
+
+
+def test_bailian_route_accepts_explicit_price_overrides():
+    route = resolve_route("bailian", {
+        "MCODE_BASE_URL": "https://provider.test/v1", "MCODE_API_KEY": "secret",
+    }, {"cached_input": 0.1, "input": 0.2, "output": 0.3})
     assert route.tariff == Tariff(0.1, 0.2, 0.3)
     with pytest.raises(RunnerError, match="all three"):
         resolve_route("bailian", {
