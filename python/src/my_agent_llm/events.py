@@ -139,14 +139,14 @@ def _status_code(error: Exception) -> int | None:
     return status if isinstance(status, int) else None
 
 
-def _provider_code(error: Exception) -> str | None:
+def _provider_code(error: Exception) -> str | int | None:
     code = getattr(error, "code", None)
     body = getattr(error, "body", None)
     if not code and isinstance(body, dict):
         details = body.get("error", body)
         if isinstance(details, dict):
             code = details.get("code")
-    return _safe_provider_code(code)
+    return code if isinstance(code, (str, int)) else None
 
 
 def sanitize_error_message(text: str, *, limit: int = _MAX_SUMMARY_LENGTH) -> str:
@@ -183,7 +183,7 @@ class ProviderError(Exception):
         retry_after: float | None = None,
         error_type: str | None = None,
         cause_type: str | None = None,
-        provider_code: str | None = None,
+        provider_code: str | int | None = None,
         retryable: bool | None = None,
     ) -> None:
         super().__init__(message)
@@ -208,7 +208,7 @@ class ProviderError(Exception):
             if error_type == "ProviderError":
                 error_type = type(cause).__name__
             status_code = _status_code(cause) if status_code is None else status_code
-            provider_code = _provider_code(cause) if provider_code is None else provider_code
+            provider_code = _safe_provider_code(_provider_code(cause)) if provider_code is None else provider_code
         return ProviderFailure(
             error_type=error_type,
             cause_type=cause_type,

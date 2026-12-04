@@ -19,7 +19,7 @@ from .events import (
     ThinkingDeltaEvent,
     ToolCallDoneEvent,
 )
-from .models import Message, Response, StreamChunk, ToolCall, normalize_finish_reason
+from .models import INSUFFICIENT_SYSTEM_RESOURCE, Message, Response, StreamChunk, ToolCall, normalize_finish_reason
 
 __all__ = ["StreamAccumulator"]
 
@@ -223,6 +223,13 @@ class StreamAccumulator:
             self.started = True
             yield StreamStartEvent(partial=self._snapshot())
 
+        # Inspect the finish reason after draining the provider's trailing usage.
+        reason = self.final_response.finish_reason if self.final_response is not None else self.finish_reason
+        if not cancelled and error_exc is None and reason == INSUFFICIENT_SYSTEM_RESOURCE:
+            error_exc = ProviderError(
+                "DeepSeek generation interrupted by insufficient system resources",
+                transient=True, provider_code=reason,
+            )
         if cancelled or error_exc is not None:
             yield self.fail(exc=error_exc, cancelled=cancelled)
         else:

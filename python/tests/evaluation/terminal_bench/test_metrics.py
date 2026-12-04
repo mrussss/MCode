@@ -45,7 +45,7 @@ def test_provider_failure_statistics_are_summarized(tmp_path):
     assert failures == {
         "requests": 2, "retryable": 2, "non_retryable": 0, "unknown_retryability": 0,
         "by_error_type": {"RateLimitError": 1, "APITimeoutError": 1},
-        "by_status_code": {"429": 1}, "unknown_status_code": 1,
+        "by_provider_code": {"rate_limit_exceeded": 1}, "by_status_code": {"429": 1}, "unknown_status_code": 1,
         "excluded_failures": 0, "complete": True,
     }
 

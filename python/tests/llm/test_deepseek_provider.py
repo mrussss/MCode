@@ -96,3 +96,18 @@ def test_stream_aggregates_tool_calls_and_reasoning():
     assert last.metadata == {"reasoning_content": "thinking"}
     assert last.usage == {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}
     assert last.finish_reason == "tool_calls"  # 末块透传循环内捕获的 finish_reason
+
+
+def test_chat_does_not_treat_resource_exhaustion_as_tool_calls():
+    from my_agent_llm.models import TurnOutcome
+    from tests.llm.fakes import make_openai_response
+
+    response = make_openai_response(content="partial")
+    response.choices[0].finish_reason = "insufficient_system_resource"
+    response.choices[0].message.tool_calls = [
+        SimpleNamespace(id="call_1", function=SimpleNamespace(name="bash", arguments="{}")),
+    ]
+    result = _provider([response]).chat([Message(role="user", content="hi")], model="deepseek-flash")
+    assert result.tool_calls
+    assert result.outcome is TurnOutcome.PROVIDER_ERROR
+    assert result.to_message().metadata["stop_reason"] == "provider_error"

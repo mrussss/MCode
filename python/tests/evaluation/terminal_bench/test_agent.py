@@ -15,6 +15,7 @@ from harbor.environments.docker.docker import DockerEnvironment
 from harbor.models.agent.context import AgentContext
 from mcode.evaluation.terminal_bench import agent as adapter
 from mcode.context import ContextManager
+from my_agent_llm import ProviderError
 
 _TASK = "schemelike-metacircular-eval"
 _INSTRUCTION = "Check a synthetic local workspace."
@@ -27,10 +28,13 @@ def isolated(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_BASE_URL", raising=False)
     monkeypatch.delenv("MCODE_CONTEXT_WINDOW", raising=False)
     monkeypatch.setenv("MCODE_API_KEY", "mock-host-key")
-    monkeypatch.setitem(adapter._SMOKE_INSTRUCTIONS, _TASK, hashlib.sha256(_INSTRUCTION.encode()).hexdigest())
+    image = f"alexgshaw/{_TASK}:20260430"
+    monkeypatch.setitem(adapter._TASK_SCOPE, _TASK, {
+        "instruction_sha256": hashlib.sha256(_INSTRUCTION.encode()).hexdigest(), "image": image,
+    })
     environment = Mock(spec=DockerEnvironment)
     environment.environment_name = _TASK
-    environment.task_env_config = SimpleNamespace(docker_image=f"alexgshaw/{_TASK}:20251031")
+    environment.task_env_config = SimpleNamespace(docker_image=image)
     environment.exec = AsyncMock(return_value=ExecResult(stdout="/app\n", return_code=0))
     return environment
 
@@ -161,3 +165,82 @@ def test_cancel_closes_session_and_trace(tmp_path, monkeypatch, isolated):
     assert metrics["run_status"] == "cancelled" and metrics["trace_complete"]
     assert metrics["main_agent_usage"]["input_tokens_total"] is None
     assert json.loads((root / metrics["trace"]["path"]).read_text().splitlines()[-1])["event"] == "run_summary"
+
+
+@pytest.mark.parametrize(("partial_tool", "recover"), [(False, True), (True, True), (True, False)])
+def test_resource_exhaustion_discard_and_usage(tmp_path, monkeypatch, isolated, partial_tool, recover):
+    requests = []
+    policy = adapter._RETRY_POLICY
+    assert (policy.max_retries, policy.base_delay_ms, policy.max_delay_ms, policy.jitter) == (3, 2000, 60000, 0.2)
+    for seconds, delay in [(60, 60000), (60.001, None)]:
+        assert policy.delay_ms(1, ProviderError("slow down", status_code=429, retry_after=seconds)) == delay
+
+    monkeypatch.setattr(type(policy), "wait", AsyncMock())
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        failed = len(requests) == 1 or not recover
+        delta = {"content": "discard me" if failed else "Done"}
+        if failed and partial_tool:
+            delta["tool_calls"] = [{"index": 0, "id": "unfinished", "type": "function",
+                                    "function": {"name": "bash", "arguments": '{"command":'}}]
+        reason = "insufficient_system_resource" if failed else "stop"
+        usage = {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16, "prompt_cache_hit_tokens": 2}
+        chunks = [
+            {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+            {"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]},
+            {"choices": [], "usage": usage},
+        ]
+        common = {"id": "mock", "created": 1, "model": "deepseek-flash", "object": "chat.completion.chunk"}
+        return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                              text="".join(f"data: {json.dumps(common | chunk)}\n\n" for chunk in chunks)
+                              + "data: [DONE]\n\n")
+
+    client_class = openai.AsyncOpenAI
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kwargs: client_class(http_client=client, **kwargs))
+            agent = adapter.MCodeHarborAgent(logs_dir=tmp_path)
+            await agent.run(_INSTRUCTION, isolated, AgentContext())
+
+    asyncio.run(run())
+    attempts = 2 if recover else 4
+    failures = 1 if recover else 4
+    assert len(requests) == attempts
+    assert all(body["messages"] == requests[0]["messages"] for body in requests)
+    isolated.exec.assert_awaited_once_with("pwd", timeout_sec=8)
+    root = tmp_path / "mcode"
+    assert (root / "final_output.txt").read_text() == ("Done" if recover else "")
+    metrics = json.loads((root / "metrics.json").read_text())
+    assert metrics["adapter_error"] is None
+    assert metrics["model_attempts"] == attempts
+    assert metrics["total_usage"]["retries"] == attempts - 1
+    assert metrics["total_usage"]["input_tokens_total"] == 12 * attempts
+    assert metrics["trace_complete"] and metrics["usage_complete"]
+    assert metrics["tools"]["tool_calls"] == 0
+    assert metrics["provider_failures"]["by_provider_code"] == {"insufficient_system_resource": failures}
+    assert metrics["provider_failures"]["retryable"] == failures
+    rows = [json.loads(line) for line in (root / metrics["trace"]["path"]).read_text().splitlines()]
+    failed = [row for row in rows if row.get("provider_code") == "insufficient_system_resource"]
+    assert len(failed) == failures
+    assert all(row["status"] == "discarded" and row["failure_stage"] == "provider_request" for row in failed)
+    assert metrics["run_status"] == ("completed" if recover else "failed")
+    session = root / "sessions" / f"{metrics['session_id']}.jsonl"
+    entries = [json.loads(line) for line in session.read_text().splitlines()]
+    messages = [entry["message"] for entry in entries if entry["record_type"] == "MessageEntry"]
+    assert [(message["role"], message["content"]) for message in messages] == (
+        [("user", _INSTRUCTION), ("assistant", "Done")] if recover else [("user", _INSTRUCTION)]
+    )
+
+
+@pytest.mark.parametrize("excluded", [False, True])
+def test_scope_rejects_wrong_image_or_excluded_task(tmp_path, monkeypatch, isolated, excluded):
+    if excluded:
+        monkeypatch.setitem(adapter._TASK_SCOPE[_TASK], "excluded", "fixture")
+    else:
+        isolated.task_env_config.docker_image = f"alexgshaw/{_TASK}:20251031"
+    agent = adapter.MCodeHarborAgent(logs_dir=tmp_path)
+    with pytest.raises(ValueError, match="reviewed|pinned"):
+        asyncio.run(agent.run(_INSTRUCTION, isolated, AgentContext()))
+    isolated.exec.assert_not_called()

@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Iterator
 
 from ..config import Config
 from ..events import ProviderError
-from ..models import Message, Response, StreamChunk
+from ..models import INSUFFICIENT_SYSTEM_RESOURCE, Message, Response, StreamChunk
 from .openai import OpenAIProvider, _ToolCallAccumulator
 
 
@@ -107,7 +107,7 @@ class DeepSeekProvider(OpenAIProvider):
             if getattr(delta, "content", None):
                 text_acc += delta.content
                 yield StreamChunk(content=delta.content, finish_reason=choice.finish_reason)
-        tool_calls = accumulator.finish()
+        tool_calls = None if final_finish_reason == INSUFFICIENT_SYSTEM_RESOURCE else accumulator.finish()
         reasoning = "".join(reasoning_parts) if reasoning_parts else None
         final_response = Response(
             content=text_acc,
@@ -179,6 +179,7 @@ class DeepSeekProvider(OpenAIProvider):
                 chunk_usage = self._extract_usage(chunk)
                 if chunk_usage:
                     usage = chunk_usage
+                    yield StreamChunk(content="", usage=usage)
                 if not chunk.choices:
                     continue  # usage-only 末块（choices 为空）——usage 已捕获，流式结束
                 choice = chunk.choices[0]
@@ -203,7 +204,7 @@ class DeepSeekProvider(OpenAIProvider):
                 await stream.response.aclose()
         if final_finish_reason is None:
             raise ProviderError("DeepSeek stream ended without a finish reason", transient=True)
-        tool_calls = accumulator.finish()
+        tool_calls = None if final_finish_reason == INSUFFICIENT_SYSTEM_RESOURCE else accumulator.finish()
         reasoning = "".join(reasoning_parts) if reasoning_parts else None
         final_response = Response(
             content=text_acc,

@@ -5,7 +5,7 @@ from mcode.core.retry import AutoRetryPolicy
 from my_agent_llm import ProviderError
 
 
-@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+@pytest.mark.parametrize("status", [408, 429, 500, 502, 503, 504])
 def test_retries_transient_status_codes(status):
     assert AutoRetryPolicy().is_retryable(ProviderError("generic error", status_code=status))
 
@@ -19,6 +19,7 @@ def test_structured_transport_and_quota_errors():
     policy = AutoRetryPolicy()
     assert policy.is_retryable(ProviderError.from_exception(httpx.ReadTimeout("read")))
     assert not policy.is_retryable(ProviderError("insufficient_quota", status_code=429))
+    assert not policy.is_retryable(ProviderError("insufficient_quota", status_code=408))
     assert not policy.is_retryable(ProviderError("bad SDK config", permanent=True))
 
 
@@ -138,3 +139,13 @@ def test_wrapped_provider_error_recovers_cause_diagnostics():
     assert failure.cause_type == "HTTPStatusError"
     assert failure.status_code == 503
     assert AutoRetryPolicy().is_retryable(error) is False
+
+
+@pytest.mark.parametrize(("code", "retryable"), [("insufficient_quota", False), ("insufficient_ quota", True)])
+def test_structured_permanent_code_is_compared_before_diagnostic_filtering(code, retryable):
+    error = RuntimeError("slow down")
+    error.code = code
+    error.status_code = 408
+    failure = ProviderError.from_exception(error)
+    assert failure.diagnostic().provider_code == "insufficient_quota"
+    assert AutoRetryPolicy().is_retryable(failure) is retryable

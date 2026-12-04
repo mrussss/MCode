@@ -40,7 +40,7 @@ class AutoRetryPolicy:
     def is_retryable(self, error: ProviderError) -> bool:
         if error.permanent:
             return False
-        if error.status_code == 429:
+        if error.status_code in (408, 429):
             return not _PERMANENT.search(str(error))
         if error.status_code is not None:
             return error.status_code in {500, 502, 503, 504, 520, 524, 529}

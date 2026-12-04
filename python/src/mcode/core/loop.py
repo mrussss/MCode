@@ -48,8 +48,13 @@ async def _request_model(
     commit: Callable[[Message], Awaitable[None]],
     max_output_tokens: int | None,
 ) -> tuple[Message, list[ToolCall]]:
-    async def consume(attempt_id: int, view: list[Message]) -> tuple[Message, list[ToolCall]]:
+    def record_usage(usage: object) -> None:
         nonlocal usage_pairs
+        if isinstance(usage, dict):
+            usage_pairs = tuple((key, value) for key, value in usage.items()
+                                if isinstance(key, str) and type(value) is int)
+
+    async def consume(attempt_id: int, view: list[Message]) -> tuple[Message, list[ToolCall]]:
         options = {"max_tokens": max_output_tokens} if max_output_tokens is not None else {}
         async with closing_stream(provider.astream_events(view, tools=tools, signal=token, **options)) as stream:
             async for event in stream:
@@ -58,17 +63,16 @@ async def _request_model(
                         await publish_delta(MessageUpdate(attempt_id, delta=delta))
                     case ThinkingDeltaEvent(delta=delta):
                         await publish_delta(MessageUpdate(attempt_id, reasoning_delta=delta))
-                    case StreamErrorEvent(stop_reason="cancelled"):
-                        token.cancel("external")
-                        raise RunCancelled(token.reason)
                     case StreamErrorEvent() as failure:
+                        record_usage((failure.error.metadata or {}).get("usage"))
+                        if failure.stop_reason == "cancelled":
+                            token.cancel("external")
+                            raise RunCancelled(token.reason)
                         raise failure.failure
                     case StreamDoneEvent(message=message, usage=usage):
                         metadata = message.metadata or {}
                         reported_usage = usage if usage is not None else metadata.get("usage")
-                        if isinstance(reported_usage, dict):
-                            usage_pairs = tuple((key, value) for key, value in reported_usage.items()
-                                                if isinstance(key, str) and type(value) is int)
+                        record_usage(reported_usage)
                         reason = metadata.get("stop_reason")
                         if reason in (TurnOutcome.ABORTED, "cancelled"):
                             token.cancel("external")

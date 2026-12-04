@@ -4,12 +4,14 @@ import asyncio
 import hashlib
 import json
 import os
+from pathlib import Path
 
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.environments.docker.docker import DockerEnvironment
 from harbor.models.agent.context import AgentContext
 
+from mcode.core.retry import AutoRetryPolicy
 from mcode.core.tools.dispatcher import PermissionDecision
 from mcode.harness.run import Harness
 from mcode.harness.trace import RunTracer
@@ -23,11 +25,8 @@ from .tools import HarborToolRegistry
 _MODEL = "deepseek/deepseek-flash"
 _OUTPUT_TOKENS = 65_536
 _SDK_TIMEOUT_SECONDS = 120
-_SMOKE_INSTRUCTIONS = {
-    "schemelike-metacircular-eval": "3af5f9567b62f93683db7518ec6fcb609f83796258aa02166b5a7091c5b69031",
-    "kv-store-grpc": "f4b3facc199d5b1c78db6e603ffa29ec1b93a77ff7d291e1a92b42e6bf582bed",
-    "write-compressor": "c4fc3e73e44deeac95f1cd4a34a2d87e853b22ceec2b2824767f5f087b470bb2",
-}
+_TASK_SCOPE = json.loads(Path(__file__).with_name("task_scope.json").read_text(encoding="utf-8"))["tasks"]
+_RETRY_POLICY = AutoRetryPolicy(max_retries=3, base_delay_ms=2000, max_delay_ms=60000, jitter=0.2)
 
 
 class SandboxPermissionGate:
@@ -79,12 +78,15 @@ class MCodeHarborAgent(BaseAgent):
         final_text = ""
         task = environment.environment_name
         try:
+            pinned = _TASK_SCOPE.get(task)
+            if pinned is None or "excluded" in pinned:
+                raise ValueError(f"Task is outside the reviewed Terminal-Bench 2.1 scope: {task}")
             if (
                 not isinstance(environment, DockerEnvironment)
-                or _SMOKE_INSTRUCTIONS.get(task) != hashlib.sha256(instruction.encode()).hexdigest()
-                or environment.task_env_config.docker_image != f"alexgshaw/{task}:20251031"
+                or pinned["instruction_sha256"] != hashlib.sha256(instruction.encode()).hexdigest()
+                or pinned["image"] != environment.task_env_config.docker_image
             ):
-                raise ValueError("The adapter is scoped to the three pinned Docker smoke tasks")
+                raise ValueError("Expected the pinned Terminal-Bench 2.1 Docker task, instruction and image")
             config, window = self._config()
             model = _MODEL
             result = await environment.exec("pwd", timeout_sec=8)
@@ -94,7 +96,7 @@ class MCodeHarborAgent(BaseAgent):
             tools = HarborToolRegistry(environment, cwd)
             harness = Harness(
                 LLM(config), permission_gate=SandboxPermissionGate(), tools=tools,
-                context_window=window, max_output_tokens=_OUTPUT_TOKENS,
+                context_window=window, max_output_tokens=_OUTPUT_TOKENS, retry_policy=_RETRY_POLICY,
                 model=config.model, provider_name=config.provider,
             )
 

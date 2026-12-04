@@ -42,7 +42,8 @@ _LENGTH_REASONS = {
 }
 _FILTER_REASONS = {"content_filter", "safety", "blocked", "recitation", "prohibited"}
 _ABORT_REASONS = {"aborted", "cancelled", "canceled", "interrupt", "interrupted"}
-_ERROR_REASONS = {"error", "failed", "failure", "provider_error"}
+INSUFFICIENT_SYSTEM_RESOURCE = "insufficient_system_resource"
+_ERROR_REASONS = {"error", "failed", "failure", "provider_error", INSUFFICIENT_SYSTEM_RESOURCE}
 
 
 def normalize_finish_reason(reason: str | None, has_tool_calls: bool = False) -> TurnOutcome:

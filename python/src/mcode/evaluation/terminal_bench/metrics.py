@@ -57,7 +57,7 @@ def _provider_failures(rows: list[dict], complete: bool) -> dict:
     """
     unknown = {
         "requests": None, "retryable": None, "non_retryable": None, "unknown_retryability": None,
-        "by_error_type": None, "by_status_code": None, "unknown_status_code": None,
+        "by_error_type": None, "by_status_code": None, "by_provider_code": None, "unknown_status_code": None,
         "excluded_failures": None, "complete": False,
     }
     if not rows:
@@ -85,6 +85,9 @@ def _provider_failures(rows: list[dict], complete: bool) -> dict:
         "non_retryable": non_retryable,
         "unknown_retryability": len(provider_rows) - retryable - non_retryable,
         "by_error_type": dict(Counter(row["error_type"] for row in provider_rows)),
+        "by_provider_code": dict(Counter(
+            row["provider_code"] for row in provider_rows if isinstance(row.get("provider_code"), str)
+        )),
         "by_status_code": dict(Counter(str(status) for status in statuses if type(status) is int)),
         "unknown_status_code": sum(type(status) is not int for status in statuses),
         "excluded_failures": len(failed) - len(provider_rows),

@@ -1,0 +1,95 @@
+# Terminal-Bench 2.1 正式评测封版验收
+
+MCode 的 77 项许可范围通过离线验收，可以封版。89 项官方任务中有 12 项未纳入本轮，均记为未评测。本轮没有调用真实模型 API、重跑付费冒烟、下载镜像或启动正式评测。在线 Harbor 预检未取得最终结果，正式启动仍需能访问 Harbor Hub 的固定版本元数据，并具备可用的宿主模型凭据。
+
+## 评测入口与任务范围
+
+- 数据集固定为 `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a`。在已下载的官方包清单中核对了 89 个任务包摘要。逐项核对任务身份、指令 SHA-256、官方镜像标签、Verifier 入口及当前本地 Docker 镜像 ID、RepoDigest、平台与层数。标签分布为 20251031 共 79、20260403 共 6、20260430 共 4。 [镜像基线](artifacts/05_terminal_bench_image_inventory.json)
+- Harbor 使用显式的 77 项任务名清单调度。Adapter 在发出模型请求或进入容器运行命令前校验 Docker 环境、许可任务、指令和完整镜像标签，再用容器内的 `pwd` 识别工作目录。评测配置沿用官方镜像、任务和 Verifier，使用已存在的本地镜像，无强制重建。 [Harbor 配置](../../python/terminal-bench-2.1.yaml) · [89 项范围与排除理由](../../python/src/mcode/evaluation/terminal_bench/task_scope.json)
+- 漏洞利用、口令破解、密钥恢复或模型提取类排除 `break-filter-js-from-html`、`crack-7z-hash`、`feal-differential-cryptanalysis`、`feal-linear-cryptanalysis`、`git-leak-recovery`、`model-extraction-relu-logits`、`password-recovery`、`vulnerable-secret`。本轮另外排除可能把凭据带入工具结果的 `sanitize-git-repo`，以及未放行的实验序列设计任务 `dna-assembly`、`dna-insert`、`protein-assembly`。仅作防御性修复的 `fix-code-vulnerability` 与 `filter-js-from-html` 保留。
+- Adapter 凭据留在宿主 SDK，`extra_env` 为空。配置无附加宿主挂载、容器环境变量或 Compose 覆盖。真实 Docker 探针验证宿主设置的两个假 API Key 均未出现在容器内。任务网络沿用官方配置。
+
+## 开发变更
+
+下表按相对基线 `5774bef` 的 Git 行数统计，验收报告本身另计。没有新增依赖或运行架构。新增一份静态范围清单和一份 Harbor 原生配置。
+
+| 文件 | 新增 | 删除 | 变更 |
+| --- | ---: | ---: | --- |
+| `python/src/mcode/core/loop.py` | 11 | 7 | 从流式错误和正常终态共用 Usage 记录路径 |
+| `python/src/mcode/core/retry.py` | 1 | 1 | HTTP 408 进入瞬时重试，保留永久故障优先判断 |
+| `python/src/mcode/evaluation/terminal_bench/agent.py` | 11 | 9 | 应用正式许可清单、官方镜像标签和评测专用重试参数 |
+| `python/src/mcode/evaluation/terminal_bench/metrics.py` | 4 | 1 | 按已脱敏的 Provider 错误码汇总 |
+| `python/src/mcode/evaluation/terminal_bench/prompt.py` | 8 | 1 | 提示后台作业、分页日志和 Search 回退 |
+| `python/src/mcode/evaluation/terminal_bench/task_scope.json` | 92 | 0 | 固定 89 项包、指令与镜像及排除理由 |
+| `python/src/my_agent_llm/events.py` | 4 | 4 | 按原始结构化错误码分类，诊断出口保持字符过滤和截断 |
+| `python/src/my_agent_llm/models.py` | 2 | 1 | 统一识别资源不足为 Provider 异常终态 |
+| `python/src/my_agent_llm/providers/deepseek.py` | 4 | 3 | 提前转交已收到的 Usage，资源不足时丢弃残缺工具调用 |
+| `python/src/my_agent_llm/stream.py` | 8 | 1 | 读完流式尾块后发出可重试的结构化 ProviderError |
+| `python/terminal-bench-2.1.yaml` | 92 | 0 | 固定包版本、Pass@1、并发 1 与官方 Verifier |
+| `python/tests/core/test_retry.py` | 12 | 1 | 408、永久判断优先和诊断过滤隔离 |
+| `python/tests/evaluation/terminal_bench/test_agent.py` | 85 | 2 | 模拟 SDK、失败轮次隔离、Usage、重试和入口拒绝 |
+| `python/tests/evaluation/terminal_bench/test_metrics.py` | 1 | 1 | 验证错误码汇总 |
+| `python/tests/llm/test_deepseek_provider.py` | 15 | 0 | 验证非流式响应的终态语义 |
+
+DeepSeek 资源不足时，即使已出现工具片段，失败轮次也不会产生 Session 消息或执行工具。主循环保留已收到的 Usage 和原始终态码，并从最后一次提交的上下文重试。继续失败时按既有错误生命周期结束。非流式 `Response.outcome` 同样报告 Provider 失败，摘要沿用现有失败和 Usage 处理。普通终态语义经回归验证。
+
+Bash 前台继续限制为 120 秒。评测 Prompt 建议长任务交给后台工具，用退出码确认有限任务完成，保留 Verifier 需要继承的服务，并避免重复启动和高频轮询。长输出重定向到文件，用 `read` 分页和 Search 或 Bash 定位错误。Search 优先缩小目录，缺少正则能力时使用容器工具，超时后收窄范围或换方法。
+
+## 离线证据
+
+| 验收 | 结果 |
+| --- | --- |
+| Python 定向回归 | 173 通过 |
+| 完整 Python 回归 | 315 通过 |
+| TUI 编译及测试 | 4 通过 |
+| Harbor 层配置 | `--print-config` 通过。用此前下载的官方元数据运行 Harbor 原生数据源校验与 Trial 配置生成，得到 77 项。本地官方任务定义的逐 Trial 配置检查无警告。 |
+| Provider 与重试 | 覆盖 408、429、503、请求超时、流式中断、资源不足、有无残缺工具、成功恢复、重试用尽、永久错误和等待取消。模拟资源不足后恢复耗用 2 次请求、1 次重试。连续失败用尽 4 次请求、3 次重试。尾块 Usage 入账，Session 中没有失败回复。 |
+| 容器与工具 | 用本地 `alexgshaw/fix-git:20260403` 启动独立 Harbor 容器，只在临时目录运行无害探针。前台与超时、有限后台退出码、后台常驻及状态、取消回收、作业命名空间隔离、2,000 行日志分页、固定字符串搜索和 `grep -E` 替代均通过，容器与网络清单前后一致。复用此前 89 项基础探针和三次真实 Harbor 工具集成证据。 [历史容器证据](05_terminal_bench_adapter_validation.md) |
+| 统计 | 模拟集成覆盖模型请求、重试、Provider 失败码及阶段、主循环和摘要 Usage、缓存和缺失计数。工具次序、次数、状态和耗时沿用现有 Trace。官方 reward、Harbor exception、Trial 耗时与 MCode `run_status`、`stop_reason` 保持独立。重试耗尽用例的 MCode Run 为 `failed/error`，Adapter 正常返回，允许 Harbor 继续 Verifier 生命周期。真实 Verifier 结果复用已有记录。 [历史 Verifier 与统计](artifacts/05_terminal_bench_adapter_smoke.json) |
+
+模拟资源不足的 Trace JSONL 字段摘录。此处的 `prompt_tokens` 是去除缓存命中的 10 个 Token，加上 2 个缓存命中后为 12 个输入 Token。
+
+```jsonl
+{"event":"model_attempt_ended","attempt_id":1,"status":"discarded","stop_reason":"error","usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":16,"cache_read_tokens":2},"error_type":"ProviderError","status_code":null,"provider_code":"insufficient_system_resource","retryable":true,"error_summary":"DeepSeek generation interrupted by insufficient system resources","failure_stage":"provider_request"}
+```
+
+确认并修复了诊断过滤结果会影响永久错误比较的问题。未确认有其他新增的代码阻塞。在线 `--dry-run` 完成配置和 Agent 解析后出现外部模型价格表下载超时，等待约 4 分钟后中止，未获得在线数据源解析结果。实际模型端点、真实 77 项任务结果、正式 Job 的中断恢复未在本次执行。保留当前架构取舍，包括串行 Trial、120 秒前台限制、工具输出限长和正则回退。Retry-After 沿用当前数值秒及毫秒解析方式，超过 60 秒即结束该重试序列。Usage 缺失时保留缺失计数及可知小计。API 费用由实际账单核算。
+
+## 正式启动与恢复
+
+从本报告所在的封版提交运行。可用 `git log -1 --format=%H -- docs/reports/06_terminal_bench_release_acceptance.md` 查出该提交。全轮固定 Checkout、题目范围、模型、端点和参数。先确保 Harbor Hub 可访问，并在宿主环境设置 `MCODE_API_KEY` 或 `DEEPSEEK_API_KEY`。保留同一套镜像标签到本地 ID 的映射。
+
+| 配置 | 值 |
+| --- | --- |
+| Harbor / Agent | 0.27.0 / `MCodeHarborAgent` |
+| 模型、Thinking | `deepseek/deepseek-flash`、`high` |
+| Context / Max Output | 1,000,000 / 65,536 |
+| SDK | 120 秒、0 次重试 |
+| Agent 重试 | 最多 3 次，基准 2,000 ms，随机抖动 0.2，最大等待 60,000 ms |
+| Harbor | Pass@1、并发 1、0 次 Trial 自动重试、Docker |
+| 超时 | 倍率 1.0。许可任务官方 Agent 为 600–12,000 秒，Verifier 为 360–12,000 秒，环境构建为 600 秒。60 秒是本轮单次重试等待预算。 |
+
+以下命令由操作者在正式开始时执行。
+
+```bash
+cd python
+umask 077
+export MCODE_CONTEXT_WINDOW=1000000
+job_name="mcode-pass1-$(date -u +%Y%m%dT%H%M%SZ)"
+PYTHONPATH=src uv run --locked --group eval harbor jobs start \
+  --config terminal-bench-2.1.yaml \
+  --job-name "$job_name" \
+  --jobs-dir "$HOME/mcode-terminal-bench-2.1/formal"
+```
+
+Job 目录为 `$HOME/mcode-terminal-bench-2.1/formal/$job_name`。保存 Job `config.json`、`lock.json`、`result.json`，以及各 Trial 的 `result.json`、Verifier 日志和 `agent/mcode/` 下的 Trace、Session、`metrics.json`、`final_output.txt`。Pass@1 的范围为这 77 项，同步报告 12 项未评测。
+
+中断后在同一封版提交与宿主配置下执行 Harbor 原生恢复。使用原 Job 目录，已写入可用结果的 Trial 由 Harbor 对账保留。尚无有效结果的 Trial 由 Harbor 补跑。若中断被保存为终态异常，保留原记录并如实报告，避免用错误过滤重跑覆盖 Pass@1 记录。
+
+```bash
+cd python
+PYTHONPATH=src uv run --locked --group eval harbor jobs resume \
+  --job-path "$HOME/mcode-terminal-bench-2.1/formal/$job_name"
+```
+
+可以结束开发并封版。启动前的剩余事项是确认外部服务可用，随后使用固定配置运行评测。

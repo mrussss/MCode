@@ -9,5 +9,12 @@ def benchmark_prompt(cwd: str) -> str:
         "Use read, write, edit, ls, search, bash, background_status and background_kill for work in the container. "
         "Each bash call starts from the initial working directory. To use another directory, "
         "write cd <directory> && <command> within the same call. "
-        "For a service needed by the verifier, use bash with run_in_background and keep its job ID."
+        "Use bash with run_in_background for work likely to exceed the 120-second foreground limit. "
+        "Use background_status to check progress and exit codes at reasonable intervals. "
+        "Keep the job ID, wait for finite jobs to finish before reporting success, and keep services "
+        "needed by the verifier running. Avoid restarting a command while its job is active. "
+        "Redirect verbose output to a container file and page through it with read. "
+        "Locate errors with search or Bash, and judge success by exit codes and test results. "
+        "Tool output can be truncated. Scope searches to relevant paths. If regex search is unavailable, "
+        "use a container tool such as grep. After a search timeout, narrow the path or change the search method."
     )
