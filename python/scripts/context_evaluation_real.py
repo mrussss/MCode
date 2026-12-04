@@ -21,7 +21,7 @@ from mcode.context.compaction import (
     SUMMARY_FIELDS, _SUMMARY_PROMPT, _UNKNOWN_PREFIX, _summary_payload, summarize, summary_message,
 )
 from mcode.context.errors import CompactionError, ContextBudgetExceeded
-from mcode.context.estimator import TokenEstimator, approximate_tokens
+from mcode.context.estimator import CHARS_PER_TOKEN, TokenEstimator, approximate_tokens
 from mcode.session import SessionStore
 from my_agent_llm import Message
 from my_agent_llm.config import Config
@@ -80,7 +80,8 @@ def selected_dataset(batch):
 
 
 def estimate_request(items, output=SUMMARY_OUTPUT, schemas=()):
-    return replace(request([], WINDOW, output, MODEL), provider="deepseek", messages=items, tool_schemas=list(schemas))
+    return replace(request([], WINDOW, output, MODEL), provider="deepseek", messages=items,
+                   tool_schemas=[{"type": "function", "function": schema} for schema in schemas])
 
 
 def est(items, schemas=()):
@@ -195,6 +196,7 @@ class Ledger:
             "dataset_sha256": hashlib.sha256(json.dumps([asdict(c) for c in selected_dataset(args.batch)],
                                                        sort_keys=True).encode()).hexdigest(),
             "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "estimator_version": self.estimator.version,
             "experimental_context_window": WINDOW, "provider_context_window": OFFICIAL_WINDOW,
             "production_summary_planner_max_tokens": SUMMARY_OUTPUT, "summary_max_tokens": self.summary_output,
             "answer_max_tokens": self.answer_output, "shared_submission_input_budget": self.submission_budget,
@@ -206,8 +208,9 @@ class Ledger:
         dump(self.args.output, self.record)
 
     async def call(self, case, stage, group, purpose, messages, output, *, stream=False, schemas=()):
-        raw = est(messages, schemas)
         probe = estimate_request(messages, output, schemas)
+        chars = self.estimator.count_chars(probe, messages)
+        raw = max(1, chars // CHARS_PER_TOKEN)
         # Keep planning boundaries fixed. Record a separate prequential calibration comparison.
         budget = self.submission_budget
         if raw > budget:
@@ -223,11 +226,11 @@ class Ledger:
                 raise Stop(self.stop)
             self.reserved += predicted
             start = datetime.now(timezone.utc)
-            calibrated = self.estimator.adjusted(probe, raw)
+            calibrated = self.estimator.adjusted(probe, chars)
             row = {
                 "call": len(self.record["calls"]) + 1, "case": case, "checkpoint": stage, "group": group,
                 "purpose": purpose, "stream": stream, "start_utc": start.isoformat(), "max_output_tokens": output,
-                "input_estimate_raw": raw, "input_estimate_calibrated": calibrated, "input_budget": budget,
+                "request_chars": chars, "input_estimate_raw": raw, "input_estimate_calibrated": calibrated, "input_budget": budget,
                 "retry": 0, "status": "in_flight",
             }
             self.record["calls"].append(row)
@@ -270,7 +273,7 @@ class Ledger:
                            over_experimental_budget=actual > budget,
                            over_provider_budget=actual + output > OFFICIAL_WINDOW,
                            finish_reason=response.finish_reason, response=response.content)
-                self.estimator.calibrate(probe, response.usage, raw)
+                self.estimator.calibrate(probe, response.usage, chars)
                 row["status"] = "ok" if response.finish_reason == "stop" and response.content.strip() else "incomplete_text"
                 print(f"{row['call']:03d} {case} {group} {purpose} {row['status']} "
                       f"{actual}+{usage['completion_tokens']} tokens", flush=True)

@@ -34,3 +34,30 @@ def test_explicit_resume_reopens_the_selected_log_and_recovers_a_run(tmp_path):
         await call("shutdown")
 
     asyncio.run(exercise())
+
+
+def test_model_switch_preserves_only_matching_calibration(tmp_path, monkeypatch):
+    from mcode.context import ContextRequest
+
+    monkeypatch.setenv("MCODE_PROVIDER", "deepseek")
+    monkeypatch.setenv("MCODE_API_KEY", "offline-test")
+    kernel = RpcKernel(StringIO(), store=SessionStore(tmp_path))
+
+    async def exercise():
+        async def activate(model):
+            await kernel._initialize({"model": model, "no_session": True})
+            return kernel._get_harness().context.estimator
+
+        one = ContextRequest(provider="deepseek", model="one", messages=[])
+        two = ContextRequest(provider="deepseek", model="two", messages=[])
+        first = await activate("one")
+        first.calibrate(one, {"input_tokens": 400}, 1000)
+        switched = await activate("two")
+        assert switched.adjusted(two, 1000) == 250
+        switched.calibrate(two, {"input_tokens": 700}, 1000)
+        restored = await activate("one")
+        assert restored.adjusted(one, 1000) == 400
+        assert restored.adjusted(two, 1000) == 700
+        await kernel.handle('{"request_id": 1, "method": "shutdown", "params": {}}')
+
+    asyncio.run(exercise())

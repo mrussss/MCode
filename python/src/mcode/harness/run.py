@@ -292,6 +292,7 @@ class Harness:
         warnings_seen: set[str] = set()
 
         async def commit(message: Message, *, sequence: int) -> None:
+            nonlocal last_estimate
             if session is not None:
                 try:
                     await session.append_message(
@@ -301,9 +302,10 @@ class Harness:
                 except Exception as error:
                     raise MessageCommitError("Could not commit the message to the session") from error
             usage = (message.metadata or {}).get("usage")
-            if message.role == "assistant" and last_estimate and isinstance(usage, dict):
-                request, raw_tokens = last_estimate
-                self.context.estimator.calibrate(request, usage, raw_tokens)
+            if message.role == "assistant" and last_estimate is not None:
+                request, chars = last_estimate
+                last_estimate = None
+                self.context.estimator.calibrate(request, usage, chars)
 
         summary_attempt = 0
 
@@ -311,6 +313,8 @@ class Harness:
             nonlocal summary_attempt
             assert isinstance(self._provider, LLM)
             inputs = [Message.model_validate(message) for message in messages]
+            request = ContextRequest(model=self._provider.model, provider=self._provider.config.provider, messages=messages)
+            chars = self.context.estimator.count_chars(request, messages)
             summary_attempt += 1
             attempt_id = summary_attempt
             await self._notify(CompactionRequest(attempt_id, "started"), observers, delivery)
@@ -322,6 +326,7 @@ class Harness:
             except Exception:
                 await self._notify(CompactionRequest(attempt_id, "failed"), observers, delivery)
                 raise
+            self.context.estimator.calibrate(request, response.usage, chars)
             usage = tuple((response.usage or {}).items())
             await self._notify(CompactionRequest(attempt_id, "completed", usage), observers, delivery)
             return response.content
@@ -331,7 +336,9 @@ class Harness:
             bound_session = session if not info.history_overridden else None
             snapshot = await bound_session.get_history() if bound_session else None
             request = ContextRequest(
-                model=self._model, provider=self._provider_name, context_window=self._context_window,
+                model=self._provider.model if isinstance(self._provider, LLM) else self._model,
+                provider=self._provider.config.provider if isinstance(self._provider, LLM) else self._provider_name,
+                context_window=self._context_window,
                 max_output_tokens=self._max_output_tokens, tool_schemas=info.tools,
                 messages=[message.model_dump(mode="json") for message in messages],
                 session_id=snapshot.info.session_id if snapshot else None,
@@ -342,8 +349,8 @@ class Harness:
                 request, session=bound_session, snapshot=snapshot, run_id=run_id,
                 summarizer=summarize if isinstance(self._provider, LLM) and self.context.summarizer is None else None,
             )
-            raw = view.raw_estimated_tokens
-            last_estimate = request, raw if raw is not None else self.context.estimator.raw(request, view.messages)
+            chars = view.request_chars
+            last_estimate = request, chars if chars is not None else self.context.estimator.count_chars(request, view.messages)
             events: list[Event] = []
             for warning in view.warnings:
                 if warning not in warnings_seen:

@@ -31,8 +31,8 @@ def test_compaction_follows_entry_paths_across_restarts(tmp_path):
         manager = ContextManager(summarizer=summarize)
         store = SessionStore(tmp_path)
         async with await store.create() as session:
-            begin = await session.append_message({"role": "user", "content": "a " * 225}, commit_id="a")
-            await session.append_message({"role": "assistant", "content": "b " * 40}, commit_id="b")
+            begin = await session.append_message({"role": "user", "content": "a " * 1350}, commit_id="a")
+            await session.append_message({"role": "assistant", "content": "b " * 400}, commit_id="b")
             main = (await session.get_history()).branch
             left = await session.fork(main.head_entry_id, "left")
             right = await session.fork(main.head_entry_id, "right")
@@ -74,7 +74,7 @@ def test_bad_summary_never_persists(tmp_path, failure):
 
         async with await SessionStore(tmp_path).create() as session:
             for i in range(3):
-                await session.append_message({"role": "user", "content": "a " * 250}, commit_id=f"user-{i}")
+                await session.append_message({"role": "user", "content": "a " * 650}, commit_id=f"user-{i}")
                 await session.append_message({"role": "assistant", "content": "reply"}, commit_id=f"assistant-{i}")
             snapshot = await session.get_history()
             manager = ContextManager(summarizer=summarize)
@@ -94,8 +94,8 @@ def test_persistence_failure_cannot_publish_a_compacted_view(tmp_path, monkeypat
             raise SessionPersistenceError("Injected compaction write failure")
 
         async with await SessionStore(tmp_path).create() as session:
-            await session.append_message({"role": "user", "content": "a " * 225}, commit_id="a")
-            await session.append_message({"role": "assistant", "content": "b " * 40}, commit_id="b")
+            await session.append_message({"role": "user", "content": "a " * 1350}, commit_id="a")
+            await session.append_message({"role": "assistant", "content": "b " * 400}, commit_id="b")
             await session.append_message({"role": "user", "content": "continue"}, commit_id="c")
             snapshot = await session.get_history()
             monkeypatch.setattr(session, "append_compaction", fail)

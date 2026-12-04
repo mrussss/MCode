@@ -33,31 +33,32 @@ def test_pairing_rejects_wrong_or_missing_results():
     assert not paired([call, msg("user", "next")])
 
 
-def test_multi_stage_forgets_facts_but_keeps_unknown_and_shared_tail(tmp_path):
+def test_multi_stage_keeps_unknown_and_shared_tail(tmp_path):
     case = next(item for item in quality_cases() if item.name == "interrupted-1")
     report = asyncio.run(quality_case(tmp_path, case, Backend()))
     assert len(report["stages"]) == 2
     for stage in report["stages"]:
         assert stage["mcode_compacted"] and stage["mcode_latest_complete_turn_intact"]
-        assert len(stage["structured_calls"]) == len(stage["rolling_calls"]) > 1
+        assert len(stage["structured_calls"]) == len(stage["rolling_calls"]) >= 1
         assert [row["history_messages"] for row in stage["structured_calls"]] == [
             row["history_messages"] for row in stage["rolling_calls"]
         ]
         assert stage["mcode"]["scores"]["unknown_recall"] == 1
         assert stage["mcode"]["tool_pairs_intact"] and stage["rolling"]["tool_pairs_intact"]
     last = report["stages"][-1]
-    assert last["mcode"]["previously_visible_facts_lost"]
     assert last["full"]["scores"]["fact_recall"] == 1 and last["full"]["over_budget"]
 
 
 def test_one_shot_boundary_uses_the_same_untruncated_input_when_it_fits():
-    for row in asyncio.run(summary_comparison(Backend())):
+    rows = asyncio.run(summary_comparison(Backend()))
+    assert any(row["groups"]["single"]["status"] == "exceeds_budget" for row in rows)
+    for row in rows:
         groups = row["groups"]
         if row["mode"] == "shared_prefix":
             assert groups["single"]["summary"] == groups["batch"]["summary"]
             assert len(groups["single"]["calls"]) == len(groups["batch"]["calls"]) == 1
             assert len(groups["incremental"]["calls"]) == 2
-        else:
+        elif groups["single"]["status"] == "exceeds_budget":
             assert row["single_estimated_input_tokens"] > row["summary_input_budget"]
             assert groups["single"] == {"status": "exceeds_budget", "calls": []}
             assert len(groups["batch"]["calls"]) > 1

@@ -24,7 +24,9 @@ from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 from mcode.coding.agent import CodingAgent
 from mcode.coding.skills import SkillManager
 from mcode.coding.workspace import Workspace
+from mcode.context import ContextManager
 from mcode.context.errors import ContextError
+from mcode.context.estimator import TokenEstimator
 from mcode.core.cancellation import CancellationToken
 from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart
 from mcode.session import CompactionEntry, Session, SessionStore
@@ -81,6 +83,7 @@ class RpcKernel:
         self._model = os.environ.get("MCODE_MODEL", "")
         self._thinking: ReasoningEffort | None = None
         self._harness: Harness | None = None
+        self._token_estimator = TokenEstimator()
         self._prompt_task: asyncio.Task[None] | None = None
         self._store = store if store is not None else SessionStore(os.environ.get("MCODE_SESSION_DIR"))
         self._session: Session | None = None
@@ -235,6 +238,7 @@ class RpcKernel:
                 tools.register(task_tool(self._store.task_path(self._session.session_id)))
             self._harness = Harness(
                 llm, permission_gate=self, tools=tools, observers=(self._event,),
+                context=ContextManager(estimator=self._token_estimator),
                 context_window=self._context_window or self._positive_int(os.environ.get("MCODE_CONTEXT_WINDOW")),
                 max_output_tokens=self._max_output_tokens or self._positive_int(os.environ.get("MCODE_MAX_OUTPUT_TOKENS")),
             )

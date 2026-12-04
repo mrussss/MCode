@@ -81,7 +81,7 @@ async def _request_model(
                             raise ProviderError("Provider returned missing or duplicate tool call IDs", permanent=True)
                         if message.role != "assistant":
                             raise ProviderError("Provider did not return an assistant message", permanent=True)
-                        if usage is not None and "usage" not in metadata:
+                        if usage is not None and usage != metadata.get("usage"):
                             message = message.model_copy(update={"metadata": {**metadata, "usage": usage}})
                         return message, calls
         raise ProviderError("Model stream ended without a terminal event", transient=True)

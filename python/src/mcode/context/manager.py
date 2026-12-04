@@ -75,14 +75,14 @@ class ContextManager:
             return [*instructions, *prefix, *(item.message for item in items)]
 
         def measure(items: list[ContextMessage], current_summary: dict[str, str] | None) -> tuple[int, int]:
-            raw = self.estimator.raw(rendered_request, render(items, current_summary))
-            return raw, self.estimator.adjusted(rendered_request, raw)
+            chars = self.estimator.count_chars(rendered_request, render(items, current_summary))
+            return chars, self.estimator.adjusted(rendered_request, chars)
 
         def estimate(items: list[ContextMessage], current_summary: dict[str, str] | None) -> int:
             return measure(items, current_summary)[1]
 
-        raw, tokens = measure(visible, summary)
-        before = tokens
+        chars, tokens = measure(visible, summary)
+        before_chars, before = chars, tokens
         compacted = False
         active_summarizer = summarizer or self.summarizer
         if force or before >= budget.soft_limit_tokens:
@@ -102,11 +102,11 @@ class ContextManager:
                         request, visible[:cut], summary, active_summarizer, self.estimator, self.budget,
                     )
                     tail = visible[cut:]
-                    next_raw, after = measure(tail, next_summary)
+                    next_chars, after = measure(tail, next_summary)
                     if after > budget.input_budget:
                         tail = fit_tool_outputs(tail, budget.input_budget, lambda items: estimate(items, next_summary))
-                        next_raw, after = measure(tail, next_summary)
-                    if after >= before or after > budget.input_budget:
+                        next_chars, after = measure(tail, next_summary)
+                    if after >= self.estimator.adjusted(rendered_request, before_chars) or after > budget.input_budget:
                         raise CompactionError("The summary and retained exchange do not reduce input enough")
                 except (CompactionError, ContextBudgetExceeded) as error:
                     if force:
@@ -119,13 +119,13 @@ class ContextManager:
                         next_summary, before, after,
                     )
                     visible, summary, compacted = tail, next_summary, True
-                    raw, tokens = next_raw, after
+                    chars, tokens = next_chars, after
             elif force:
                 raise CompactionError("Compaction requires a summarizer and at least two complete turns")
 
         if tokens > budget.input_budget:
             visible = fit_tool_outputs(visible, budget.input_budget, lambda items: estimate(items, summary))
-            raw, tokens = measure(visible, summary)
+            chars, tokens = measure(visible, summary)
         if tokens > budget.input_budget:
             raise ContextBudgetExceeded(f"Model input requires about {tokens} tokens with a budget of {budget.input_budget}")
         return ContextView(
@@ -133,7 +133,7 @@ class ContextManager:
             source_entry_ids=tuple(item.entry_id for item in visible if item.entry_id is not None),
             compaction_entry_id=compaction.entry_id if compaction else None,
             compacted=compacted, warnings=tuple(warnings),
-            tokens_before_compaction=before if compacted else None, raw_estimated_tokens=raw,
+            tokens_before_compaction=before if compacted else None, request_chars=chars,
         )
 
     async def _commit(

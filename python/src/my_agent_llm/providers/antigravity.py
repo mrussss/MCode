@@ -149,8 +149,19 @@ class AntigravityProvider(OpenAIProvider):
             return ANTIGRAVITY_ROUTING[model].get(level, ANTIGRAVITY_ROUTING[model].get("low", model))
         return model
 
+    @classmethod
+    def model_input(cls, messages: list[Message], tools: list[dict]) -> dict:
+        contents, system = cls._convert_antigravity_messages(messages)
+        declarations = cls._convert_tools(tools)
+        return {
+            "contents": contents,
+            **({"systemInstruction": system} if system else {}),
+            **({"tools": declarations} if declarations else {}),
+        }
+
+    @staticmethod
     def _convert_antigravity_messages(
-        self, messages: list[Message]
+        messages: list[Message]
     ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         contents: list[dict[str, Any]] = []
         system_parts: list[dict[str, Any]] = []
@@ -256,7 +267,8 @@ class AntigravityProvider(OpenAIProvider):
 
         return _replace(s)
 
-    def _convert_tools(self, tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    @classmethod
+    def _convert_tools(cls, tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
         if not tools:
             return None
         declarations: list[dict[str, Any]] = []
@@ -266,7 +278,7 @@ class AntigravityProvider(OpenAIProvider):
             if not name:
                 continue
             raw_params = fn.get("parameters") or {"type": "object", "properties": {}}
-            clean_params = self._inline_schema_defs(raw_params)
+            clean_params = cls._inline_schema_defs(raw_params)
             decl: dict[str, Any] = {
                 "name": name,
                 "description": fn.get("description", ""),
@@ -395,15 +407,9 @@ class AntigravityProvider(OpenAIProvider):
         runtime_model = self._resolve_runtime_model(model, kwargs.get("thinking_level"))
 
         # 3. 构造请求体
-        contents, system_instruction = self._convert_antigravity_messages(messages)
-        request_obj: dict[str, Any] = {"contents": contents}
+        request_obj = self.model_input(messages, tools or [])
         if kwargs.get("max_tokens") is not None:
             request_obj["generationConfig"] = {"maxOutputTokens": kwargs["max_tokens"]}
-        if system_instruction:
-            request_obj["systemInstruction"] = system_instruction
-        tool_decl = self._convert_tools(tools)
-        if tool_decl:
-            request_obj["tools"] = tool_decl
 
         payload = {
             "project": project_id,

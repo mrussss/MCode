@@ -59,8 +59,9 @@ def timing(values):
 
 def request(messages, window, output, model="offline-extractive", snapshot=None):
     return ContextRequest(
-        messages=[msg("system", SYSTEM), *messages], tool_schemas=[SCHEMA], model=model,
-        provider="offline" if model == "offline-extractive" else "openai-compatible",
+        messages=[msg("system", SYSTEM), *messages], model=model,
+        tool_schemas=[{"type": "function", "function": SCHEMA}],
+        provider="offline" if model == "offline-extractive" else "openai",
         context_window=window, max_output_tokens=output,
         session_id=snapshot.info.session_id if snapshot else None,
         branch_id=snapshot.branch.branch_id if snapshot else None,
@@ -89,7 +90,8 @@ class Backend:
         if self.client is None:
             answer = fallback()
         else:
-            options = {"tools": [{"type": "function", "function": tool} for tool in tools]} if tools else {}
+            declarations = [tool if "function" in tool else {"type": "function", "function": tool} for tool in tools]
+            options = {"tools": declarations} if declarations else {}
             from my_agent_llm import Message
             from my_agent_llm.config import Config
             from my_agent_llm.providers.openai import OpenAIProvider

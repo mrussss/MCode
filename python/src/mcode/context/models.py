@@ -38,4 +38,4 @@ class ContextView:
     compacted: bool = False
     warnings: tuple[str, ...] = ()
     tokens_before_compaction: int | None = None
-    raw_estimated_tokens: int | None = None
+    request_chars: int | None = None

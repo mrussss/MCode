@@ -27,7 +27,8 @@ class DeepSeekProvider(OpenAIProvider):
             config = config.model_copy(update=updates)
         super().__init__(config, client=client, async_client=async_client)
 
-    def _convert_messages(self, messages: list[Message]) -> list[dict]:
+    @classmethod
+    def _convert_messages(cls, messages: list[Message]) -> list[dict]:
         result = super()._convert_messages(messages)
         for message, payload in zip(messages, result, strict=True):
             if message.role == "assistant":

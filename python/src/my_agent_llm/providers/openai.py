@@ -88,7 +88,12 @@ class OpenAIProvider(Provider):
         self.client = openai.OpenAI(**kwargs)
         self.async_client = openai.AsyncOpenAI(**kwargs)
 
-    def _convert_messages(self, messages: list[Message]) -> list[dict]:
+    @classmethod
+    def model_input(cls, messages: list[Message], tools: list[dict]) -> dict:
+        return {"messages": cls._convert_messages(messages), **({"tools": tools} if tools else {})}
+
+    @staticmethod
+    def _convert_messages(messages: list[Message]) -> list[dict]:
         """将 Message 转换为 OpenAI 请求使用的字典格式。"""
         result = []
         for msg in messages:

@@ -32,7 +32,18 @@ class AnthropicProvider(Provider):
         self.client = anthropic.Anthropic(**kwargs)
         self.async_client = anthropic.AsyncAnthropic(**kwargs)
 
-    def _convert_messages(self, messages: list[Message]) -> tuple[str | None, list[dict]]:
+    @classmethod
+    def model_input(cls, messages: list[Message], tools: list[dict]) -> dict:
+        system, contents = cls._convert_messages(messages)
+        declarations = cls._convert_tools(tools)
+        return {
+            "messages": contents,
+            **({"system": system} if system is not None else {}),
+            **({"tools": declarations} if declarations else {}),
+        }
+
+    @staticmethod
+    def _convert_messages(messages: list[Message]) -> tuple[str | None, list[dict]]:
         """Message → Anthropic 格式。返回 (system, messages)。"""
         system_message = None
         anthropic_messages = []
@@ -120,7 +131,8 @@ class AnthropicProvider(Provider):
                 anthropic_messages.append({"role": msg.role, "content": message_content})
         return system_message, anthropic_messages
 
-    def _convert_tools(self, tools: list[dict] | None) -> list[dict] | None:
+    @staticmethod
+    def _convert_tools(tools: list[dict] | None) -> list[dict] | None:
         """OpenAI 形状 tools → Anthropic 格式。"""
         if not tools:
             return None

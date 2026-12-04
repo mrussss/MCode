@@ -22,6 +22,11 @@ class Provider(ABC):
     def __init__(self, config: Config):
         """统一构造契约：所有 provider 都收 Config。"""
 
+    @classmethod
+    def model_input(cls, messages: list[Message], tools: list[dict]) -> dict:
+        """Return the model-bearing fields of a request, excluding transport options."""
+        return {"messages": [message.model_dump(mode="json") for message in messages], "tools": tools}
+
     @abstractmethod
     def chat(
         self,

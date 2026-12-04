@@ -202,8 +202,8 @@ def test_summary_reopens_and_branches_keep_separate_records(tmp_path):
         context = ContextManager(summarizer=summarize)
         store = SessionStore(tmp_path)
         async with await store.create() as session:
-            await session.append_message({"role": "user", "content": "a " * 190}, commit_id="a")
-            anchor = await session.append_message({"role": "assistant", "content": "b " * 120}, commit_id="b")
+            await session.append_message({"role": "user", "content": "a " * 1060}, commit_id="a")
+            anchor = await session.append_message({"role": "assistant", "content": "b " * 350}, commit_id="b")
             main = (await session.get_history()).branch
             alternate = await session.fork(anchor.entry_id)
             for branch in (main, alternate):
@@ -268,16 +268,31 @@ def test_terminal_is_durable_before_blocking_message_observer(tmp_path):
 
 def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeypatch):
     requests = []
+    calibrations = []
+    context = ContextManager()
+    calibrate = context.estimator.calibrate
+
+    def record_calibration(request, usage, chars):
+        calibrations.append((request.provider, request.model, usage["prompt_tokens"], chars))
+        calibrate(request, usage, chars)
+
+    monkeypatch.setattr(context.estimator, "calibrate", record_calibration)
 
     def reply(request):
         body = json.loads(request.content)
         requests.append(body)
         if body.get("stream"):
-            return sse({"role": "assistant", "content": "continued"}, "stop")
+            response = sse({"role": "assistant", "content": "continued"}, "stop")
+            usage = {"id": "main", "object": "chat.completion.chunk", "created": 1, "model": "test",
+                     "choices": [], "usage": {"prompt_tokens": 80, "completion_tokens": 1, "total_tokens": 81}}
+            return httpx.Response(200, headers=response.headers,
+                                  content=response.content.replace(b"data: [DONE]",
+                                      f"data: {json.dumps(usage)}\n\ndata: [DONE]".encode()))
         assert body["tools"] == []
         assert body["messages"][0]["role"] == "system"
         return httpx.Response(200, json={
             "id": "summary", "object": "chat.completion", "created": 1, "model": "test",
+            "usage": {"prompt_tokens": 100, "completion_tokens": 1, "total_tokens": 101},
             "choices": [{
                 "index": 0, "finish_reason": "stop",
                 "message": {
@@ -294,16 +309,24 @@ def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeyp
 
     async def exercise():
         async with await SessionStore(tmp_path).create() as session:
-            await session.append_message({"role": "user", "content": "a " * 190}, commit_id="a")
-            await session.append_message({"role": "assistant", "content": "b " * 120}, commit_id="b")
+            await session.append_message({"role": "user", "content": "a " * 1060}, commit_id="a")
+            await session.append_message({"role": "assistant", "content": "b " * 350}, commit_id="b")
             provider = LLM(Config(model="test", api_key="test", max_retries=0))
-            harness = Harness(provider, permission_gate=Allow(), context_window=1000, max_output_tokens=90)
+            harness = Harness(provider, permission_gate=Allow(), context=context, context_window=1000, max_output_tokens=90)
             result = await harness.run(session=session, prompt="next")
             assert result.final_text == "continued"
             assert [entry.entry_type for entry in (await session.get_history()).entries].count("CompactionEntry") == 1
         assert len(requests) >= 2
         assert all(body["max_tokens"] == 90 for body in requests)
         assert "saved fact" in requests[-1]["messages"][0]["content"]
+        assert len(calibrations) == len(requests)
+        for (provider_key, model, actual, chars), body in zip(calibrations, requests, strict=True):
+            inputs = {"messages": body["messages"]}
+            if body.get("tools"):
+                inputs["tools"] = body["tools"]
+            assert (provider_key, model) == ("openai", "test")
+            assert actual == (80 if body.get("stream") else 100)
+            assert chars == len(json.dumps(inputs, ensure_ascii=False, separators=(",", ":")))
 
     asyncio.run(exercise())
 
