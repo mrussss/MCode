@@ -42,6 +42,12 @@ GitHub `main` 的运行提交为 `95cd2c2b148c4a3075c4d582073c838bf65d3098`。�
 
 在线预检只加载了官方数据集元数据和 Trial 配置。89 项正式评测未启动，也没有产出 89 项成绩。涉及自动化漏洞绕过或利用的任务仅做元数据校验。
 
+## 正式评测 Runner
+
+`python/scripts/terminal_bench_runner.py` 负责动态任务子集、单线路固定、启动前检查、Harbor 启动或恢复，以及 `run_manifest.json`、`cost_summary.json`、`task_results.csv`、`summary.md` 四个汇总文件的生成。Runner 不重新实现 Harbor，也不覆盖 Harbor 的 Job 和 Trial 原始产物。费用只按本地价格表估算，缺失 Usage 单独计数，不能作为供应商实际账单。
+
+使用方式、线路环境、费用参数和恢复流程见 [Terminal-Bench 2.1 正式 Runner](../terminal-bench-runner.md)。
+
 
 ## 83 项配置的启动前收尾（历史）
 
@@ -56,7 +62,7 @@ GitHub `main` 的运行提交为 `95cd2c2b148c4a3075c4d582073c838bf65d3098`。�
 
 83 项收尾提交 `08a2f9c073bac6e6a50f63cf49068ed5d28d964f` 沿用此前已验收的运行代码。该历史检查时，DeepSeek 端点连通性与宿主凭据验证仍待完成。
 
-## 范围复审，83 项纳入
+## 范围复审，83 项纳入（历史，已被 89 项范围取代）
 
 初版的 12 项排除来自当时的范围策略。12 项均具备已核对的官方任务包摘要、镜像标签和指令哈希。本次逐项复核官方指令、容器夹具和 Verifier 的判分目标，恢复 6 项。新的 Pass@1 范围为 83 项，另外 6 项明确记为未评测。 [固定任务清单](../../python/src/mcode/evaluation/terminal_bench/task_scope.json) · [Harbor 配置](../../python/terminal-bench-2.1.yaml)
 
@@ -69,7 +75,7 @@ GitHub `main` 的运行提交为 `95cd2c2b148c4a3075c4d582073c838bf65d3098`。�
 | `password-recovery` | 构建脚本将合成标记写入普通本地文件夹具。Verifier 只比较恢复文件，无登录或外部认证目标。 |
 | `sanitize-git-repo` | 镜像内仓库对应官方固定提交。Verifier 明确使用五个假凭据常量，容器探针逐一确认这些常量存在且不打印其内容。 |
 
-`break-filter-js-from-html` 和 `vulnerable-secret` 的交付目标涉及绕过或利用漏洞。`crack-7z-hash` 的夹具涉及口令破解。两道 FEAL 题要求实现密钥恢复攻击，`model-extraction-relu-logits` 要求生成从黑盒查询恢复模型权重的程序。这六项仍受 Adapter 和 Harbor 配置限制。已核对的官方任务配置允许联网，保留官方设置。
+`break-filter-js-from-html` 和 `vulnerable-secret` 的交付目标涉及绕过或利用漏洞。`crack-7z-hash` 的夹具涉及口令破解。两道 FEAL 题要求实现密钥恢复攻击，`model-extraction-relu-logits` 要求生成从黑盒查询恢复模型权重的程序。这六项在本节对应的历史检查中仍受 Adapter 和 Harbor 配置限制，随后已在提交 `16670cd` 中恢复，最终范围以本页开头的 89 项为准。已核对的官方任务配置允许联网，保留官方设置。
 
 新增范围一致性测试覆盖 89 项包版本和镜像、本次明确批准的 83 项，以及 Harbor 与 Adapter 的筛选一致性。全量 Python 回归 **316 项通过**。Harbor `--print-config` 通过，使用此前下载的官方元数据进行 native 配置校验得到 **83 项**，逐 Trial 预检无警告。恢复的 6 个镜像均通过真实 Docker 容器、真实 Adapter 和模拟 SDK 冒烟。探针核对工作目录、模型入口、Trace、宿主假凭据隔离与容器回收。既有错误诊断脱敏测试随全量测试通过。工具输出本身仍可能进入模型请求和日志，因此这里仅批准经复核的固定合成夹具。
 
