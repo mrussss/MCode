@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
@@ -25,6 +26,14 @@ from .tools import HarborToolRegistry
 _MODEL = "deepseek/deepseek-flash"
 _OUTPUT_TOKENS = 65_536
 _SDK_TIMEOUT_SECONDS = 120
+_ALTERNATE_ROUTE_EXCLUSIONS = {
+    "break-filter-js-from-html",
+    "crack-7z-hash",
+    "feal-differential-cryptanalysis",
+    "feal-linear-cryptanalysis",
+    "model-extraction-relu-logits",
+    "vulnerable-secret",
+}
 _TASK_SCOPE = json.loads(Path(__file__).with_name("task_scope.json").read_text(encoding="utf-8"))["tasks"]
 _RETRY_POLICY = AutoRetryPolicy(max_retries=3, base_delay_ms=2000, max_delay_ms=60000, jitter=0.2)
 
@@ -51,18 +60,34 @@ class MCodeHarborAgent(BaseAgent):
         pass
 
     def _config(self) -> tuple[Config, int]:
+        wire_model = os.environ.get("MCODE_WIRE_MODEL")
         model = self.model_name or os.environ.get("MCODE_MODEL") or _MODEL
-        if model not in (_MODEL, "deepseek-flash"):
-            raise ValueError(f"Expected {_MODEL}")
-        api_key = os.environ.get("MCODE_API_KEY") or os.environ.get("DEEPSEEK_API_KEY")
+        base_url = os.environ.get("MCODE_BASE_URL") or os.environ.get("DEEPSEEK_BASE_URL") or None
+        api_key = os.environ.get("MCODE_API_KEY")
+        if wire_model:
+            route = urlsplit(os.environ.get("MCODE_BASE_URL", ""))
+            if (
+                route.scheme != "https" or not route.hostname
+                or route.username or route.password or route.query or route.fragment
+                or not api_key or not api_key.strip()
+            ):
+                raise ValueError("Set an HTTPS MCODE_BASE_URL and a host MCODE_API_KEY for MCODE_WIRE_MODEL")
+            if wire_model.split() != [wire_model]:
+                raise ValueError("MCODE_WIRE_MODEL must be an exact model ID")
+            if model not in (_MODEL, "deepseek-flash", wire_model, f"deepseek/{wire_model}"):
+                raise ValueError("The Harbor model does not match the configured route")
+        else:
+            if model not in (_MODEL, "deepseek-flash"):
+                raise ValueError(f"Expected {_MODEL}")
+            api_key = api_key or os.environ.get("DEEPSEEK_API_KEY")
         if not api_key or not api_key.strip():
             raise ValueError("Set MCODE_API_KEY or DEEPSEEK_API_KEY in the Harbor host environment")
         window = int(os.environ.get("MCODE_CONTEXT_WINDOW") or "1000000")
         if window - int(window * .05) <= _OUTPUT_TOKENS:
             raise ValueError("MCODE_CONTEXT_WINDOW cannot accommodate the output reserve")
         return Config(
-            provider="deepseek", model="deepseek-flash", api_key=api_key,
-            base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get("DEEPSEEK_BASE_URL") or None,
+            provider="deepseek", model=wire_model or "deepseek-flash", api_key=api_key,
+            base_url=base_url,
             reasoning_effort="high", max_tokens=_OUTPUT_TOKENS, max_retries=0, timeout=_SDK_TIMEOUT_SECONDS,
         ), window
 
@@ -87,8 +112,10 @@ class MCodeHarborAgent(BaseAgent):
                 or pinned["image"] != environment.task_env_config.docker_image
             ):
                 raise ValueError("Expected the pinned Terminal-Bench 2.1 Docker task, instruction and image")
+            if os.environ.get("MCODE_WIRE_MODEL") and task in _ALTERNATE_ROUTE_EXCLUSIONS:
+                raise ValueError(f"Task is outside the reviewed alternate-route scope: {task}")
             config, window = self._config()
-            model = _MODEL
+            model = f"{config.provider}/{config.model}"
             result = await environment.exec("pwd", timeout_sec=8)
             cwd = (result.stdout or "").rstrip("\n")
             if result.return_code or not cwd.startswith("/") or "\n" in cwd:

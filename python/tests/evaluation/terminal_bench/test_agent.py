@@ -27,6 +27,7 @@ def isolated(monkeypatch):
     monkeypatch.delenv("MCODE_BASE_URL", raising=False)
     monkeypatch.delenv("DEEPSEEK_BASE_URL", raising=False)
     monkeypatch.delenv("MCODE_CONTEXT_WINDOW", raising=False)
+    monkeypatch.delenv("MCODE_WIRE_MODEL", raising=False)
     monkeypatch.setenv("MCODE_API_KEY", "mock-host-key")
     image = f"alexgshaw/{_TASK}:20260430"
     monkeypatch.setitem(adapter._TASK_SCOPE, _TASK, {
@@ -39,8 +40,13 @@ def isolated(monkeypatch):
     return environment
 
 
-@pytest.mark.parametrize("with_summary", [False, True])
-def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, with_summary):
+@pytest.mark.parametrize(("with_summary", "wire_model"), [
+    (False, "deepseek-flash"), (True, "deepseek-flash"), (False, "account/exact-flash"),
+])
+def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, with_summary, wire_model):
+    if wire_model != "deepseek-flash":
+        monkeypatch.setenv("MCODE_WIRE_MODEL", wire_model)
+        monkeypatch.setenv("MCODE_BASE_URL", "https://provider.example.test/compatible-mode/v1")
     requests = []
     summary_requests = []
     if with_summary:
@@ -53,6 +59,8 @@ def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, w
 
     async def respond(request):
         assert request.extensions["timeout"]["read"] == 120
+        if wire_model != "deepseek-flash":
+            assert str(request.url) == "https://provider.example.test/compatible-mode/v1/chat/completions"
         body = json.loads(request.content)
         if not body.get("stream"):
             summary_requests.append(body)
@@ -102,7 +110,7 @@ def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, w
     assert isinstance(agent, BaseAgent) and not agent.extra_env
     assert len(requests) == 2
     for body in requests:
-        assert body["model"] == "deepseek-flash" and body["reasoning_effort"] == "high"
+        assert body["model"] == wire_model and body["reasoning_effort"] == "high"
         assert body["max_tokens"] == 65536 and body["stream"] is True
     history = requests[1]["messages"]
     assert history[-2]["reasoning_content"] == "inspect fixture"
@@ -111,6 +119,7 @@ def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, w
     assert "mock-host-key" not in repr(isolated.exec.call_args_list)
     root = tmp_path / "mcode"
     metrics = json.loads((root / "metrics.json").read_text())
+    assert metrics["model"] == f"deepseek/{wire_model}"
     trace = root / metrics["trace"]["path"]
     assert metrics["run_id"] == trace.stem
     assert [json.loads(line)["event"] for line in trace.read_text().splitlines()][-2:] == [
@@ -271,3 +280,15 @@ def test_formal_scope_matches_all_pinned_tasks_and_harbor_filter():
     assert len(allowed) == 89
     assert set(dataset.task_names) == allowed and len(dataset.task_names) == len(allowed)
     assert {task.get_name() for task in dataset._filter_task_ids(ids)} == allowed
+
+
+def test_alternate_route_requires_its_own_endpoint_and_host_key(tmp_path, monkeypatch, isolated):
+    agent = adapter.MCodeHarborAgent(logs_dir=tmp_path)
+    monkeypatch.setenv("MCODE_WIRE_MODEL", "workspace/model")
+    with pytest.raises(ValueError, match="HTTPS MCODE_BASE_URL"):
+        agent._config()
+    monkeypatch.setenv("MCODE_BASE_URL", "https://provider.example.test/compatible-mode/v1")
+    monkeypatch.delenv("MCODE_API_KEY")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "official-key")
+    with pytest.raises(ValueError, match="host MCODE_API_KEY"):
+        agent._config()

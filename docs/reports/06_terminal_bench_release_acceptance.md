@@ -1,5 +1,11 @@
 # Terminal-Bench 2.1 正式评测封版验收
 
+## 正式可选模型线路
+
+宿主以环境变量选择一条线路。官方线路使用 `MCODE_API_KEY` 或 `DEEPSEEK_API_KEY`，默认端点为 `https://api.deepseek.com`，默认模型为 `deepseek-flash`。如从备用线路切回，清空 `MCODE_WIRE_MODEL` 并重新加载对应的宿主端点和凭据。
+
+备用线路显式提供 `MCODE_BASE_URL`、`MCODE_API_KEY` 和 `MCODE_WIRE_MODEL`。最后一个变量是 API 接收的原样模型 ID，例如百炼的 `deepseek-v4.1-flash-1017`。备用线路要求独立的宿主凭据和 HTTPS 端点，限于已复审的任务范围。模型 ID 进入 MCode 指标，凭据留在宿主。SDK 超时、SDK 和 Agent 重试策略、Trace 及 Usage 统计沿用既有实现。两条线路独立记录，运行过程中不自动切换。
+
 ## 89 项配置复核
 
 提交 `16670cdf5d5a56e22e4bb9780d1557ca215b542e` 将 Harbor YAML 与 Adapter 清单的配置范围改为全部 89 项。本节记录该配置的元数据预检和本地回归结果。下文 83 项为历史验收范围和当时的 Pass@1 口径。
