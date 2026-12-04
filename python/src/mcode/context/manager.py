@@ -6,7 +6,7 @@ from dataclasses import replace
 from mcode.session import CompactionData, CompactionEntry, Session, SessionSnapshot
 
 from .bridge import bind_history, instruction
-from .budget import BudgetPolicy
+from .budget import BudgetPolicy, guarded_input_tokens
 from .builder import ContextMessage, complete_exchanges, fit_tool_outputs, turn_starts
 from .compaction import PROMPT_VERSION, Summarizer, summarize, summary_message, validate_summary
 from .errors import CompactionError, ContextBudgetExceeded, ContextHistoryError
@@ -79,13 +79,13 @@ class ContextManager:
             return chars, self.estimator.adjusted(rendered_request, chars)
 
         def estimate(items: list[ContextMessage], current_summary: dict[str, str] | None) -> int:
-            return measure(items, current_summary)[1]
+            return guarded_input_tokens(measure(items, current_summary)[1])
 
         chars, tokens = measure(visible, summary)
         before_chars, before = chars, tokens
         compacted = False
         active_summarizer = summarizer or self.summarizer
-        if force or before >= budget.soft_limit_tokens:
+        if force or guarded_input_tokens(before) >= budget.soft_limit_tokens:
             if not force:
                 warnings.append("Context reached the soft budget limit")
             starts = turn_starts(visible)
@@ -103,10 +103,11 @@ class ContextManager:
                     )
                     tail = visible[cut:]
                     next_chars, after = measure(tail, next_summary)
-                    if after > budget.input_budget:
+                    if guarded_input_tokens(after) > budget.input_budget:
                         tail = fit_tool_outputs(tail, budget.input_budget, lambda items: estimate(items, next_summary))
                         next_chars, after = measure(tail, next_summary)
-                    if after >= self.estimator.adjusted(rendered_request, before_chars) or after > budget.input_budget:
+                    if (after >= self.estimator.adjusted(rendered_request, before_chars)
+                            or guarded_input_tokens(after) > budget.input_budget):
                         raise CompactionError("The summary and retained exchange do not reduce input enough")
                 except (CompactionError, ContextBudgetExceeded) as error:
                     if force:
@@ -123,11 +124,14 @@ class ContextManager:
             elif force:
                 raise CompactionError("Compaction requires a summarizer and at least two complete turns")
 
-        if tokens > budget.input_budget:
+        if guarded_input_tokens(tokens) > budget.input_budget:
             visible = fit_tool_outputs(visible, budget.input_budget, lambda items: estimate(items, summary))
             chars, tokens = measure(visible, summary)
-        if tokens > budget.input_budget:
-            raise ContextBudgetExceeded(f"Model input requires about {tokens} tokens with a budget of {budget.input_budget}")
+        if guarded_input_tokens(tokens) > budget.input_budget:
+            raise ContextBudgetExceeded(
+                f"Model input needs a guarded estimate of {guarded_input_tokens(tokens)} tokens "
+                f"with a budget of {budget.input_budget}"
+            )
         return ContextView(
             messages=deepcopy(render(visible, summary)), estimated_tokens=tokens, budget=budget,
             source_entry_ids=tuple(item.entry_id for item in visible if item.entry_id is not None),

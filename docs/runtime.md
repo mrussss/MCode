@@ -25,8 +25,10 @@ instructions, messages, tool calls, and tool schemas. Each transmitted image
 adds 4,800 equivalent characters and its Base64 contents are excluded. A new
 Provider and model pair starts at one token per four characters. The latest
 valid input Usage updates tokens per character, clamped to 0.1–2.5. Budget
-policy reserves the output allowance and a safety margin. Unknown windows use
-a configurable conservative limit. See the [offline estimator replay](context-token-estimator.md).
+policy reserves the output allowance and a safety margin. Budget checks add
+headroom for up to 30% relative input underestimation. Unknown windows use a
+configurable conservative limit.
+See the [offline estimator replay](context-token-estimator.md) and [budget safety validation](context-budget-safety.md).
 
 模型视图按调用 ID 保留真实工具结果，为缺失结果补充临时 `UNKNOWN` 消息。
 占位消息会提示先检查外部状态再决定是否重试。会话日志记录真实的

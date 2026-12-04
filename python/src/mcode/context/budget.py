@@ -4,6 +4,15 @@ from .errors import ContextBudgetExceeded
 from .models import ContextBudget, ContextRequest
 
 
+def guarded_input_tokens(estimated_tokens: int) -> int:
+    """Cover up to 30% relative underestimation at budget checks.
+
+    The previous 404-request replay observed a maximum underestimate of 28.90%.
+    Keep the estimator, output reserve and model window margin independent.
+    """
+    return (10 * estimated_tokens + 6) // 7
+
+
 @dataclass(frozen=True, slots=True)
 class BudgetPolicy:
     unknown_context_window: int = 16384

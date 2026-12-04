@@ -202,7 +202,7 @@ def test_summary_reopens_and_branches_keep_separate_records(tmp_path):
         context = ContextManager(summarizer=summarize)
         store = SessionStore(tmp_path)
         async with await store.create() as session:
-            await session.append_message({"role": "user", "content": "a " * 1060}, commit_id="a")
+            await session.append_message({"role": "user", "content": "a " * 800}, commit_id="a")
             anchor = await session.append_message({"role": "assistant", "content": "b " * 350}, commit_id="b")
             main = (await session.get_history()).branch
             alternate = await session.fork(anchor.entry_id)
@@ -309,7 +309,7 @@ def test_default_provider_summarizer_is_budgeted_and_tool_free(tmp_path, monkeyp
 
     async def exercise():
         async with await SessionStore(tmp_path).create() as session:
-            await session.append_message({"role": "user", "content": "a " * 1060}, commit_id="a")
+            await session.append_message({"role": "user", "content": "a " * 800}, commit_id="a")
             await session.append_message({"role": "assistant", "content": "b " * 350}, commit_id="b")
             provider = LLM(Config(model="test", api_key="test", max_retries=0))
             harness = Harness(provider, permission_gate=Allow(), context=context, context_window=1000, max_output_tokens=90)

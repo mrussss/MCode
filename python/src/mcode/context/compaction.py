@@ -4,7 +4,7 @@ import json
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
 
-from .budget import BudgetPolicy
+from .budget import BudgetPolicy, guarded_input_tokens
 from .builder import ContextMessage, _tool_calls, fit_tool_outputs
 from .errors import CompactionError, CompactionValidationError, ContextBudgetExceeded
 from .estimator import TokenEstimator
@@ -94,7 +94,7 @@ async def summarize(
     budget, _ = policy.resolve(summary_request)
 
     def estimate(items: list[ContextMessage]) -> int:
-        return estimator.estimate(summary_request, _summary_payload(items, previous))
+        return guarded_input_tokens(estimator.estimate(summary_request, _summary_payload(items, previous)))
 
     async def submit(items: list[ContextMessage]) -> dict[str, str]:
         try:

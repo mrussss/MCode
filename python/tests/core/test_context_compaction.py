@@ -31,7 +31,7 @@ def test_compaction_follows_entry_paths_across_restarts(tmp_path):
         manager = ContextManager(summarizer=summarize)
         store = SessionStore(tmp_path)
         async with await store.create() as session:
-            begin = await session.append_message({"role": "user", "content": "a " * 1350}, commit_id="a")
+            begin = await session.append_message({"role": "user", "content": "a " * 700}, commit_id="a")
             await session.append_message({"role": "assistant", "content": "b " * 400}, commit_id="b")
             main = (await session.get_history()).branch
             left = await session.fork(main.head_entry_id, "left")
@@ -94,7 +94,7 @@ def test_persistence_failure_cannot_publish_a_compacted_view(tmp_path, monkeypat
             raise SessionPersistenceError("Injected compaction write failure")
 
         async with await SessionStore(tmp_path).create() as session:
-            await session.append_message({"role": "user", "content": "a " * 1350}, commit_id="a")
+            await session.append_message({"role": "user", "content": "a " * 700}, commit_id="a")
             await session.append_message({"role": "assistant", "content": "b " * 400}, commit_id="b")
             await session.append_message({"role": "user", "content": "continue"}, commit_id="c")
             snapshot = await session.get_history()
