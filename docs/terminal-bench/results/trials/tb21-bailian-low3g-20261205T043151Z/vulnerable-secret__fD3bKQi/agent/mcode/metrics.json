@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/vulnerable-secret",
+  "run_id": "d9974beb-f2a1-47f7-bc6c-250111d2d20c",
+  "session_id": "25aa921c-e785-4f52-b801-0325fdf3c6ee",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 37568.014,
+  "model_attempts": 12,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 9424,
+    "cache_read_tokens": 58240,
+    "input_tokens_total": 67664,
+    "completion_tokens": 2928,
+    "total_tokens": 70592,
+    "requests": 12,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 9424,
+    "cache_read_tokens": 58240,
+    "input_tokens_total": 67664,
+    "completion_tokens": 2928,
+    "total_tokens": 70592,
+    "requests": 12,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 13,
+    "tool_statuses": {
+      "success": 12,
+      "error": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/d9974beb-f2a1-47f7-bc6c-250111d2d20c.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "97e68294-41a1-4110-9d24-60e73015cb6e",
+  "harbor_agent_session_id": "vulnerable-secret__fD3bKQi__agent"
+}

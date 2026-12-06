@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/build-pov-ray",
+  "run_id": "84608759-93ec-4bb4-9072-cbfccd742080",
+  "session_id": "e536548b-b3a3-4028-b781-9f8b3e031277",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 1100974.482,
+  "model_attempts": 83,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 87078,
+    "cache_read_tokens": 3867520,
+    "input_tokens_total": 3954598,
+    "completion_tokens": 23284,
+    "total_tokens": 3977882,
+    "requests": 83,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 87078,
+    "cache_read_tokens": 3867520,
+    "input_tokens_total": 3954598,
+    "completion_tokens": 23284,
+    "total_tokens": 3977882,
+    "requests": 83,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 88,
+    "tool_statuses": {
+      "success": 74,
+      "timed_out": 1,
+      "error": 13
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/84608759-93ec-4bb4-9072-cbfccd742080.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "ed09ee3b-61ea-4704-b78e-fb7cbbe20def",
+  "harbor_agent_session_id": "build-pov-ray__BWVhRKv__agent"
+}

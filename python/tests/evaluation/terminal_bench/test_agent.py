@@ -265,7 +265,7 @@ def test_formal_scope_matches_all_pinned_tasks_and_harbor_filter():
     root = Path(__file__).resolve().parents[4]
     config = JobConfig.model_validate(yaml.safe_load((root / "python/terminal-bench-2.1.yaml").read_text()))
     dataset, = config.datasets
-    evidence = root / "docs/reports/artifacts/05_terminal_bench_image_inventory.json"
+    evidence = root / "docs/archive/terminal-bench/evidence/05_terminal_bench_image_inventory.json"
     inventory = json.loads(evidence.read_text())
     assert inventory["dataset"] == f"{dataset.name}@{dataset.ref}, tasks=89"
     official = {

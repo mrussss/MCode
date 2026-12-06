@@ -1,0 +1,49 @@
+{
+    "schema_version": 1,
+    "id": "094fe598-c2ad-4cdf-bc36-145a97fcba57",
+    "started_at": "2026-12-05T11:53:53.696420",
+    "updated_at": "2026-12-05T04:31:47.738231Z",
+    "finished_at": null,
+    "n_total_trials": 61,
+    "stats": {
+        "n_completed_trials": 7,
+        "n_errored_trials": 1,
+        "n_running_trials": 2,
+        "n_pending_trials": 52,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "mcode__deepseek-flash__terminal-bench/terminal-bench-2-1": {
+                "n_trials": 6,
+                "n_errors": 1,
+                "metrics": [
+                    {
+                        "mean": 1.0
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "log-summary-date-ranges__wbbokQw",
+                            "path-tracing__naH2j9H",
+                            "model-extraction-relu-logits__6dbaFEv",
+                            "regex-log__MKwjaxL",
+                            "llm-inference-batching-scheduler__ZQNx2Yi",
+                            "circuit-fibsqrt__igMrqGY"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "VerifierTimeoutError": [
+                        "pytorch-model-recovery__6XnH2kU"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 7857591,
+        "n_cache_tokens": 7457920,
+        "n_output_tokens": 283283,
+        "cost_usd": null
+    }
+}

@@ -1,0 +1,12 @@
+jobs_dir: trials
+n_attempts: 1
+n_concurrent_trials: 1
+retry:
+  max_retries: 0
+environment:
+  type: docker
+agents:
+  - import_path: mcode.evaluation.terminal_bench.agent:MCodeHarborAgent
+    model_name: deepseek/deepseek-flash
+tasks:
+  - path: source:ops/recovery_tasks/train-fasttext

@@ -1,0 +1,132 @@
+Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:2 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:4 http://security.ubuntu.com/ubuntu noble-security InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  ca-certificates krb5-locales libbrotli1 libcurl4t64 libgssapi-krb5-2
+  libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap-common libldap2
+  libnghttp2-14 libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules
+  libsasl2-modules-db libssh-4 libssl3t64 openssl publicsuffix
+Suggested packages:
+  krb5-doc krb5-user libsasl2-modules-gssapi-mit
+  | libsasl2-modules-gssapi-heimdal libsasl2-modules-ldap libsasl2-modules-otp
+  libsasl2-modules-sql
+The following NEW packages will be installed:
+  ca-certificates curl krb5-locales libbrotli1 libcurl4t64 libgssapi-krb5-2
+  libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap-common libldap2
+  libnghttp2-14 libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules
+  libsasl2-modules-db libssh-4 openssl publicsuffix
+The following packages will be upgraded:
+  libssl3t64
+1 upgraded, 21 newly installed, 0 to remove and 47 not upgraded.
+Need to get 5497 kB of archives.
+After this operation, 9164 kB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libssl3t64 amd64 3.0.13-0ubuntu3.18 [1945 kB]
+Get:2 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 openssl amd64 3.0.13-0ubuntu3.18 [1002 kB]
+Get:3 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 ca-certificates all 20261130ubuntu0.24.04.1 [131 kB]
+Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 krb5-locales all 1.20.1-6ubuntu2.12 [16.5 kB]
+Get:5 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libkrb5support0 amd64 1.20.1-6ubuntu2.12 [36.0 kB]
+Get:6 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libk5crypto3 amd64 1.20.1-6ubuntu2.12 [81.9 kB]
+Get:7 http://archive.ubuntu.com/ubuntu noble/main amd64 libkeyutils1 amd64 1.6.3-3build1 [9490 B]
+Get:8 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libkrb5-3 amd64 1.20.1-6ubuntu2.12 [348 kB]
+
+[Middle omitted from repository copy]
+                if isinstance(handle, str):
+                    handle = _BytesTarFile(name=handle, **compression_args)
+                else:
+                    # error: Argument "fileobj" to "_BytesTarFile" has incompatible
+                    # type "BaseBuffer"; expected "Union[ReadBuffer[bytes],
+                    # WriteBuffer[bytes], None]"
+                    handle = _BytesTarFile(
+                        fileobj=handle, **compression_args  # type: ignore[arg-type]
+                    )
+                assert isinstance(handle, _BytesTarFile)
+                if "r" in handle.buffer.mode:
+                    handles.append(handle)
+                    files = handle.buffer.getnames()
+                    if len(files) == 1:
+                        file = handle.buffer.extractfile(files[0])
+                        assert file is not None
+                        handle = file
+                    elif not files:
+                        raise ValueError(f"Zero files found in TAR archive {path_or_buf}")
+                    else:
+                        raise ValueError(
+                            "Multiple files found in TAR archive. "
+                            f"Only one file per TAR archive: {files}"
+                        )
+    
+            # XZ Compression
+            elif compression == "xz":
+                # error: Argument 1 to "LZMAFile" has incompatible type "Union[str,
+                # BaseBuffer]"; expected "Optional[Union[Union[str, bytes, PathLike[str],
+                # PathLike[bytes]], IO[bytes]], None]"
+                handle = get_lzma_file()(
+                    handle, ioargs.mode, **compression_args  # type: ignore[arg-type]
+                )
+    
+            # Zstd Compression
+            elif compression == "zstd":
+                zstd = import_optional_dependency("zstandard")
+                if "r" in ioargs.mode:
+                    open_args = {"dctx": zstd.ZstdDecompressor(**compression_args)}
+                else:
+                    open_args = {"cctx": zstd.ZstdCompressor(**compression_args)}
+                handle = zstd.open(
+                    handle,
+                    mode=ioargs.mode,
+                    **open_args,
+                )
+    
+            # Unrecognized Compression
+            else:
+                msg = f"Unrecognized compression type: {compression}"
+                raise ValueError(msg)
+    
+            assert not isinstance(handle, str)
+            handles.append(handle)
+    
+        elif isinstance(handle, str):
+            # Check whether the filename is to be opened in binary mode.
+            # Binary mode does not support 'encoding' and 'newline'.
+            if ioargs.encoding and "b" not in ioargs.mode:
+                # Encoding
+>               handle = open(
+                    handle,
+                    ioargs.mode,
+                    encoding=ioargs.encoding,
+                    errors=errors,
+                    newline="",
+                )
+E               FileNotFoundError: [Errno 2] No such file or directory: '/app/invoices/summary.csv'
+
+/root/.cache/uv/archive-v0/714u8OIwGm-og7KiabuXd/lib/python3.13/site-packages/pandas/io/common.py:873: FileNotFoundError
+______________________ test_original_documents_dir_empty _______________________
+
+    def test_original_documents_dir_empty():
+        """Test that original /app/documents/ directory is empty after processing."""
+        documents_dir = Path("/app/documents")
+    
+        files = [f for f in documents_dir.iterdir() if f.is_file()]
+    
+>       assert len(files) == 0, (
+            f"Documents directory should be empty, but found: {[f.name for f in files]}"
+        )
+E       AssertionError: Documents directory should be empty, but found: ['vvK89XK847m3.jpg', '6NVuAIhTV4KB.jpg', 'QOoA_j33PD_E.jpg', '2lgKzDuI4E4g.jpg', 'KrJiw0OZx7jf.jpg', 'ivE2mt3HwvEO.jpg', 'T0r6Ou8zvqTA.pdf', 'dx0AWchV01ZJ.pdf', 'GFAlpKoFg81H.pdf', 'F0oZMhSUm2dO.jpg', 'w0i40MJP2Dzm.jpg', 'lxtL9XrYRsVG.jpg', 'JOiylq2_7S18.jpg', 'WqWMArQQlSMv.jpg', 'dvkRkFVFhHga.pdf', 'wIQEB5nR79b2.pdf', 'UsN9tVTKskms.pdf']
+E       assert 17 == 0
+E        +  where 17 = len([PosixPath('/app/documents/vvK89XK847m3.jpg'), PosixPath('/app/documents/6NVuAIhTV4KB.jpg'), PosixPath('/app/documents...ts/2lgKzDuI4E4g.jpg'), PosixPath('/app/documents/KrJiw0OZx7jf.jpg'), PosixPath('/app/documents/ivE2mt3HwvEO.jpg'), ...])
+
+/tests/test_outputs.py:224: AssertionError
+=========================== short test summary info ============================
+FAILED ../tests/test_outputs.py::test_directories_created - AssertionError: /...
+FAILED ../tests/test_outputs.py::test_invoices_moved_correctly - FileNotFound...
+FAILED ../tests/test_outputs.py::test_other_documents_moved_correctly - FileN...
+FAILED ../tests/test_outputs.py::test_summary_csv_exists - AssertionError: /a...
+FAILED ../tests/test_outputs.py::test_summary_csv_structure - FileNotFoundErr...
+FAILED ../tests/test_outputs.py::test_summary_csv_content - FileNotFoundError...
+FAILED ../tests/test_outputs.py::test_original_documents_dir_empty - Assertio...
+============================== 7 failed in 1.11s ===============================

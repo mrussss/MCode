@@ -17,7 +17,9 @@
   <a href="#终端操作">终端操作</a> ·
   <a href="#后台任务">后台任务</a> ·
   <a href="#架构">架构</a> ·
-  <a href="#开发与验证">开发与验证</a>
+  <a href="#terminal-bench-21-评测">评测</a> ·
+  <a href="#开发与验证">开发与验证</a> ·
+  <a href="docs/README.md">文档</a>
 </p>
 
 ## 在终端里做什么
@@ -159,7 +161,7 @@ Agent 通过三个工具操作同一份后台任务记录。
 | 切换工作区或重新绑定权限模式 | 回收旧 Coding Runtime 持有的任务 |
 | 正常退出 CLI 或关闭 RPC 输入 | 回收所有活动进程组 |
 
-前台 Bash 默认最多运行 120 秒。后台启动使用同一个 Bash 工具入口，任务本身会运行到自行结束或被取消。状态保存在当前 Python 内核的内存中，Agent 主动查询结果。默认允许 16 个活动任务，并保留最近的有界任务记录。 [后台进程生命周期](docs/runtime.md#后台进程)
+前台 Bash 默认最多运行 120 秒。后台启动使用同一个 Bash 工具入口，任务本身会运行到自行结束或被取消。状态保存在当前 Python 内核的内存中，Agent 主动查询结果。默认允许 16 个活动任务，并保留最近的有界任务记录。 [后台进程生命周期](docs/architecture/runtime.md#后台进程)
 
 ### 🛡️ 权限与工作区
 
@@ -167,7 +169,7 @@ Agent 通过三个工具操作同一份后台任务记录。
 
 后台启动经过同一套 Bash 审批。状态查询是只读操作，`review` 模式下停止任务也会请求审批。Job ID 只在创建它的 Coding Runtime 内有效。
 
-每次运行都会读取工作区根目录的 `AGENTS.md`，并在系统指令中加入可用 Skills 的名称、描述和路径。 [运行时说明](docs/runtime.md)
+每次运行都会读取工作区根目录的 `AGENTS.md`，并在系统指令中加入可用 Skills 的名称、描述和路径。 [运行时说明](docs/architecture/runtime.md)
 
 ## 架构
 
@@ -188,12 +190,20 @@ flowchart LR
 | [`mcode/session/`](python/src/mcode/session/) · [`mcode/context/`](python/src/mcode/context/) | 追加式会话日志、分支回放、上下文预算与摘要 |
 | [`my_agent_llm/`](python/src/my_agent_llm/) | 模型提供商适配、流式事件和结构化工具调用 |
 
+[运行时设计](docs/architecture/runtime.md) · [上下文管理](docs/architecture/context-management.md)
+
 ### 🔍 从一个 Prompt 读懂代码
 
 1. [CLI 和 AgentApp](tui/src/app.ts) 启动 Python 内核并挂载终端界面。 [KernelBridge](tui/src/bridge/kernel-bridge.ts) 在界面和 JSON-RPC 之间映射请求与事件。
 2. [RPC Kernel](python/src/mcode/harness/rpc.py) 绑定工作区、模型和会话，调用 [Harness](python/src/mcode/harness/run.py) 完成本轮。
 3. [Core Loop](python/src/mcode/core/loop.py) 消费模型事件、调度工具并将已提交消息交给会话层。 [Coding Runtime](python/src/mcode/coding/agent.py) 组装实际工具及其权限策略。
 4. [BackgroundRunner](python/src/mcode/coding/background.py) 持有后台进程。Core 在工具返回 Job ID 后继续处理模型和工具的交互。
+
+## Terminal-Bench 2.1 评测
+
+MCode 使用 DeepSeek V4.1 Flash（阿里云百炼北京路由）评测了 89 道题。按报告的环境修复规则计算，正式 **Pass@1 为 77/89（86.52%）**。
+
+[阅读最终报告](docs/terminal-bench/results/FINAL_REPORT.md) · [逐题证据与离线核验](docs/terminal-bench/README.md)
 
 ## 开发与验证
 
@@ -210,5 +220,4 @@ npm --prefix tui test
 
 遇到工具或会话问题时，可用 `MCODE_TRACE=1 ./tui/bin/mcode.js` 重现，再检查 `~/.mcode/logs` 下对应 Run 的记录。
 
-- [Runtime 设计文档](docs/runtime.md) 包含会话协议、上下文预算、运行诊断和基准方法。
-- [第三方声明](docs/THIRD_PARTY_NOTICES.md) 和 [TUI 许可证](tui/LICENSE) 记录了移植代码的来源。MCode 的 TUI Host 参考了 [My-Pi-Agent](https://github.com/zxj-2023/my-pi-agent)，终端组件基于 [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui)。
+MCode 的 TUI Host 参考了 My-Pi-Agent，终端组件基于 Pi TUI。[第三方声明](docs/THIRD_PARTY_NOTICES.md) · [TUI 许可证](tui/LICENSE) · [My-Pi-Agent](https://github.com/zxj-2023/my-pi-agent) · [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui)

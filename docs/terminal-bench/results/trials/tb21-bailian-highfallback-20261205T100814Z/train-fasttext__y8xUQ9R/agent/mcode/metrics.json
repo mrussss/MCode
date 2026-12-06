@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/train-fasttext",
+  "run_id": "c58b8d1e-4745-4a0e-8a56-2eb50cde7e78",
+  "session_id": "46a4793b-5e4d-4146-915b-9c687e089229",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 3600028.492,
+  "model_attempts": 114,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 77123,
+    "cache_read_tokens": 3851776,
+    "input_tokens_total": 3928899,
+    "completion_tokens": 47605,
+    "total_tokens": 3976504,
+    "requests": 114,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 77123,
+    "cache_read_tokens": 3851776,
+    "input_tokens_total": 3928899,
+    "completion_tokens": 47605,
+    "total_tokens": 3976504,
+    "requests": 114,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 129,
+    "tool_statuses": {
+      "success": 120,
+      "timed_out": 3,
+      "error": 5,
+      "cancelled": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/c58b8d1e-4745-4a0e-8a56-2eb50cde7e78.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "3bb89cf5-31bb-4580-a260-f9ff480669d0",
+  "harbor_agent_session_id": "train-fasttext__y8xUQ9R__agent"
+}

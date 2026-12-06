@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/video-processing",
+  "run_id": "f8b5692e-4d4f-4d80-b7ce-19b3321701f6",
+  "session_id": "0013bbcb-ade5-460f-a1ea-235c68084608",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 2160999.221,
+  "model_attempts": 138,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 225617,
+    "cache_read_tokens": 16279424,
+    "input_tokens_total": 16505041,
+    "completion_tokens": 117108,
+    "total_tokens": 16622149,
+    "requests": 138,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 225617,
+    "cache_read_tokens": 16279424,
+    "input_tokens_total": 16505041,
+    "completion_tokens": 117108,
+    "total_tokens": 16622149,
+    "requests": 138,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 139,
+    "tool_statuses": {
+      "success": 132,
+      "error": 6,
+      "timed_out": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/f8b5692e-4d4f-4d80-b7ce-19b3321701f6.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "00f7635a-16a8-4d3a-89cb-a7711c284e58",
+  "harbor_agent_session_id": "video-processing__WEFmyzU__agent"
+}

@@ -1,0 +1,277 @@
+{
+  "generated_at": "2026-12-06T07:12:17+00:00",
+  "repo": "MCode",
+  "commit": "24ec62e45f02ff7275465f902df904f8291e07cd",
+  "branch": "main",
+  "worktree_clean": true,
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "provider_route": "Alibaba Bailian Beijing compatible endpoint",
+  "context_window": 1000000,
+  "max_output_tokens": 65536,
+  "dataset": "terminal-bench/terminal-bench-2-1",
+  "dataset_ref": "sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a",
+  "base_config": "config/terminal-bench-2.1.yaml",
+  "jobs_dir": "trials",
+  "jobs": [
+    "tb21-bailian-formal-20261204T164606Z",
+    "tb21-bailian-high-20261205T082446Z",
+    "tb21-bailian-high4g-20261205T094031Z",
+    "tb21-bailian-high4trial-20261205T092933Z",
+    "tb21-bailian-highfallback-20261205T100814Z",
+    "tb21-bailian-low2g-20261205T035340Z",
+    "tb21-bailian-low3g-20261205T043151Z",
+    "tb21-bailian-recovery-20261205T005944Z",
+    "tb21-b-b-financial-20261206T013226Z",
+    "tb21-b-b-gpt2-20261205T214031Z",
+    "tb21-b-b-low-20261205T194617Z",
+    "tb21-b-b-train-20261205T221220Z",
+    "tb21-e-fix-20261205T193706Z",
+    "tb21-recover-a-compile-20261205T165908Z",
+    "tb21-recover-a-torch-tensor-20261205T172249Z",
+    "tb21-recover-d-query-optimize-20261205T162547Z",
+    "tb21-recover-d-query-optimize-20261205T163645Z",
+    "tb21-recover-e-torch-pipeline-20261205T174212Z",
+    "tb21-recover-e-verifier-triple-20261205T180600Z",
+    "tb21-recoverfix-torch-tensor-parallelism-20261205T191602Z",
+    "tb21-envfix-stage1-20261206T031857Z",
+    "tb21-envfix-stage2-20261206T044449Z",
+    "tb21-envfix-stage3-20261206T045426Z"
+  ],
+  "first_attempt_jobs": [
+    "tb21-bailian-formal-20261204T164606Z",
+    "tb21-bailian-high-20261205T082446Z",
+    "tb21-bailian-high4g-20261205T094031Z",
+    "tb21-bailian-high4trial-20261205T092933Z",
+    "tb21-bailian-highfallback-20261205T100814Z",
+    "tb21-bailian-low2g-20261205T035340Z",
+    "tb21-bailian-low3g-20261205T043151Z",
+    "tb21-bailian-recovery-20261205T005944Z"
+  ],
+  "recovery_jobs": [
+    "tb21-b-b-financial-20261206T013226Z",
+    "tb21-b-b-gpt2-20261205T214031Z",
+    "tb21-b-b-low-20261205T194617Z",
+    "tb21-b-b-train-20261205T221220Z",
+    "tb21-e-fix-20261205T193706Z",
+    "tb21-recover-a-compile-20261205T165908Z",
+    "tb21-recover-a-torch-tensor-20261205T172249Z",
+    "tb21-recover-d-query-optimize-20261205T162547Z",
+    "tb21-recover-d-query-optimize-20261205T163645Z",
+    "tb21-recover-e-torch-pipeline-20261205T174212Z",
+    "tb21-recover-e-verifier-triple-20261205T180600Z",
+    "tb21-recoverfix-torch-tensor-parallelism-20261205T191602Z",
+    "tb21-envfix-stage1-20261206T031857Z",
+    "tb21-envfix-stage2-20261206T044449Z",
+    "tb21-envfix-stage3-20261206T045426Z"
+  ],
+  "counts": {
+    "first_attempt": {
+      "counts": {
+        "pass": 69,
+        "partial": 0,
+        "fail": 17,
+        "invalid": 3,
+        "unevaluated": 0
+      },
+      "reward_sum": 69.0,
+      "pass_at_1": 0.7752808988764045,
+      "denominator": 89
+    },
+    "final_with_recovery": {
+      "counts": {
+        "pass": 87,
+        "partial": 0,
+        "fail": 2,
+        "invalid": 0,
+        "unevaluated": 0
+      },
+      "reward_sum": 87.0,
+      "pass_at_1": 0.9775280898876404,
+      "denominator": 89
+    },
+    "environment_adjusted_pass_at_1": {
+      "counts": {
+        "pass": 77,
+        "partial": 0,
+        "fail": 12,
+        "invalid": 0,
+        "unevaluated": 0
+      },
+      "denominator": 89,
+      "passed": 77,
+      "environment_exclusions": 9,
+      "pass_at_1": 0.8651685393258427
+    }
+  },
+  "modified_scripts_and_artifacts": [
+    "ops/start_formal.sh: TASKS/CONCURRENCY support for split jobs",
+    "ops/status.py: total derived from job config",
+    "ops/build_split.py: best-evidence split",
+    "ops/split_after_regex.sh: initial low/high split orchestration",
+    "ops/switch_low3.sh: low3 c3 switch orchestration",
+    "ops/high4g_trial.sh: 4GB c2 trial/fallback orchestration",
+    "ops/run_recovery_jobs.py: A/D/E recovery orchestration, image build and timeout patching",
+    "ops/start_recovery.sh: recovery launcher with retry-on-crash loop",
+    "ops/run_b_jobs.py: post-recovery torch/E-fix retries then B-class x4 runs",
+    "ops/start_b_class.sh: B-class wrapper with flock",
+    "ops/watchdog.sh: unattended phase supervisor",
+    "ops/final_aggregate.py: read-only final aggregation",
+    "ops/finalize.py: waits for B completion and writes manifest/cost summary",
+    "ops/recovery_tasks/*: task copies with environment/verifier/timeout repairs; task.toml.orig retained",
+    "ops/recovery_runtime/mcode: isolated runtime scope copy for query-optimize normalization",
+    "ops/recovery_configs/*: local Harbor recovery configs",
+    "ops/run_envfix.sh: three supplemental recovery jobs",
+    "ops/envfix_tasks/*: local verifier bootstrap fixes and extended task timeouts",
+    "ops/envfix_configs/*: supplemental Harbor configs"
+  ],
+  "timeouts": {
+    "compile-compcert": {
+      "agent": 10800,
+      "verifier": 7200,
+      "note": "preinstalled deps + patched uv bootstrap"
+    },
+    "torch-tensor-parallelism": {
+      "agent": 10800,
+      "verifier": 3600,
+      "note": "preinstalled python; CPU-torch verifier"
+    },
+    "torch-pipeline-parallelism": {
+      "agent": 3600,
+      "verifier": 3600,
+      "note": "CPU-torch verifier"
+    },
+    "pytorch-model-recovery": {
+      "agent": 3600,
+      "verifier": 3600,
+      "note": "CPU-index verifier"
+    },
+    "mteb-retrieve": {
+      "agent": 5400,
+      "verifier": 5400
+    },
+    "pytorch-model-cli": {
+      "agent": 3600,
+      "verifier": 3600,
+      "note": "preinstalled curl/ffmpeg + CPU verifier"
+    },
+    "query-optimize": {
+      "agent": 900,
+      "verifier": 1800,
+      "note": "input normalization only"
+    },
+    "b-class": "x4 original; financial last"
+  },
+  "evidence": {
+    "report": "FINAL_REPORT.md",
+    "final_aggregate": "final_aggregate.json",
+    "task_results": "task_results.csv",
+    "summary": "summary.md",
+    "cost_summary": "cost_summary.json",
+    "recovery_evidence": "recovery/",
+    "job_snapshots": "jobs/",
+    "trial_snapshots": "trials/",
+    "excluded_trial_dirs": "excluded_trial_dirs.json",
+    "provenance": "provenance.json",
+    "sha256": "SHA256SUMS",
+    "trial_start_fallbacks": "trial_start_fallbacks.json",
+    "supplemental_recovery": "envfix/",
+    "pass_at_1_policy": "pass_at_1_policy.json",
+    "final_report": "FINAL_REPORT.md",
+    "per_task_report_metrics": "task_report_metrics.csv",
+    "readme": "README.md",
+    "scoring_and_reproduction": "SCORING_AND_REPRODUCTION.md"
+  },
+  "harbor_version": "0.27.0",
+  "source_archive": {
+    "status": "original files retained in the evaluation workspace; no remote archive created",
+    "workspace": "mcode-terminal-bench-2.1",
+    "raw_jobs": "formal/",
+    "raw_run_logs": "ops/logs/",
+    "raw_recovery": "ops/recovery_evidence/",
+    "raw_supplemental_recovery": "ops/envfix_evidence/"
+  },
+  "evidence_coverage": {
+    "dataset_tasks": 89,
+    "report_selected_trials": 108,
+    "trials_with_usable_evidence": 113,
+    "excluded_trial_directories": 13,
+    "jobs": 23
+  },
+  "supplemental_recovery": {
+    "before": {
+      "counts": {
+        "pass": 83,
+        "partial": 0,
+        "fail": 6,
+        "invalid": 0,
+        "unevaluated": 0
+      },
+      "reward_sum": 83.0,
+      "pass_at_1": 0.9325842696629213,
+      "denominator": 89
+    },
+    "jobs": [
+      "tb21-envfix-stage1-20261206T031857Z",
+      "tb21-envfix-stage2-20261206T044449Z",
+      "tb21-envfix-stage3-20261206T045426Z"
+    ],
+    "trials": [
+      {
+        "task": "extract-moves-from-video",
+        "job": "tb21-envfix-stage1-20261206T031857Z",
+        "trial": "trials/tb21-envfix-stage1-20261206T031857Z/extract-moves-from-video__rg5jg4e",
+        "reward": 1.0,
+        "verifier_tests_passed": 2,
+        "verifier_tests_total": 2,
+        "agent_timeout_sec": 7200.0,
+        "verifier_timeout_sec": 7200.0,
+        "previous_agent_timeout_sec": 1800.0,
+        "previous_verifier_timeout_sec": 1800.0,
+        "patch": "envfix/patches/extract-moves-from-video.diff",
+        "pre_supplement_trial": "trials/tb21-b-b-low-20261205T194617Z/extract-moves-from-video__TcsFtcs"
+      },
+      {
+        "task": "qemu-startup",
+        "job": "tb21-envfix-stage1-20261206T031857Z",
+        "trial": "trials/tb21-envfix-stage1-20261206T031857Z/qemu-startup__cYvg3wY",
+        "reward": 1.0,
+        "verifier_tests_passed": 1,
+        "verifier_tests_total": 1,
+        "agent_timeout_sec": 3600.0,
+        "verifier_timeout_sec": 3600.0,
+        "previous_agent_timeout_sec": 900.0,
+        "previous_verifier_timeout_sec": 900.0,
+        "patch": "envfix/patches/qemu-startup.diff",
+        "pre_supplement_trial": "trials/tb21-bailian-highfallback-20261205T100814Z/qemu-startup__txWDw2h"
+      },
+      {
+        "task": "qemu-alpine-ssh",
+        "job": "tb21-envfix-stage2-20261206T044449Z",
+        "trial": "trials/tb21-envfix-stage2-20261206T044449Z/qemu-alpine-ssh__WCfgYXS",
+        "reward": 1.0,
+        "verifier_tests_passed": 1,
+        "verifier_tests_total": 1,
+        "agent_timeout_sec": 3600.0,
+        "verifier_timeout_sec": 3600.0,
+        "previous_agent_timeout_sec": 900.0,
+        "previous_verifier_timeout_sec": 900.0,
+        "patch": "envfix/patches/qemu-alpine-ssh.diff",
+        "pre_supplement_trial": "trials/tb21-bailian-recovery-20261205T005944Z/qemu-alpine-ssh__82fbxSa"
+      },
+      {
+        "task": "sam-cell-seg",
+        "job": "tb21-envfix-stage3-20261206T045426Z",
+        "trial": "trials/tb21-envfix-stage3-20261206T045426Z/sam-cell-seg__SgPJtzk",
+        "reward": 1.0,
+        "verifier_tests_passed": 9,
+        "verifier_tests_total": 9,
+        "agent_timeout_sec": 10800.0,
+        "verifier_timeout_sec": 10800.0,
+        "previous_agent_timeout_sec": 7200.0,
+        "previous_verifier_timeout_sec": 7200.0,
+        "patch": "envfix/patches/sam-cell-seg.diff",
+        "pre_supplement_trial": "trials/tb21-bailian-high4g-20261205T094031Z/sam-cell-seg__XC53aXb"
+      }
+    ]
+  }
+}

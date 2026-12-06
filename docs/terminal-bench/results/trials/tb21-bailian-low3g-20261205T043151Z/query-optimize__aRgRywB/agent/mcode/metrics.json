@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/query-optimize",
+  "run_id": null,
+  "session_id": null,
+  "model": null,
+  "run_status": null,
+  "run_error_code": null,
+  "stop_reason": null,
+  "duration_ms": null,
+  "model_attempts": null,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": null,
+    "retries": null,
+    "usage_missing_attempts": null,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": null,
+    "retries": null,
+    "usage_missing_attempts": null,
+    "usage_complete": false
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": null,
+    "retries": null,
+    "usage_missing_attempts": null,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": null,
+  "usage_complete": false,
+  "compaction_usage_included": false,
+  "tools": {
+    "tool_calls": null,
+    "tool_statuses": {}
+  },
+  "retries": null,
+  "provider_failures": {
+    "requests": null,
+    "retryable": null,
+    "non_retryable": null,
+    "unknown_retryability": null,
+    "by_error_type": null,
+    "by_status_code": null,
+    "by_provider_code": null,
+    "unknown_status_code": null,
+    "excluded_failures": null,
+    "complete": false
+  },
+  "compactions": null,
+  "compaction_token_delta": null,
+  "trace_complete": false,
+  "trace": {
+    "path": null,
+    "complete": false
+  },
+  "api_cost": null,
+  "adapter_error": "ValueError",
+  "harbor_trial_id": "687afa46-1bd9-4895-994f-1395891599d0",
+  "harbor_agent_session_id": "query-optimize__aRgRywB__agent"
+}

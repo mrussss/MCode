@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/nginx-request-logging",
+  "run_id": "ebc7f037-c8d6-4333-bff2-4010909f3a34",
+  "session_id": "463b1c5c-febe-4b28-9c0b-7a4d42202fb4",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 289928.137,
+  "model_attempts": 17,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 11469,
+    "cache_read_tokens": 98176,
+    "input_tokens_total": 109645,
+    "completion_tokens": 6213,
+    "total_tokens": 115858,
+    "requests": 17,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 11469,
+    "cache_read_tokens": 98176,
+    "input_tokens_total": 109645,
+    "completion_tokens": 6213,
+    "total_tokens": 115858,
+    "requests": 17,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 20,
+    "tool_statuses": {
+      "error": 3,
+      "timed_out": 1,
+      "success": 16
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/ebc7f037-c8d6-4333-bff2-4010909f3a34.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "59f0f226-85a4-4996-97b6-ed1de6c334e2",
+  "harbor_agent_session_id": "nginx-request-logging__3fMYd5h__agent"
+}

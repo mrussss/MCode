@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/raman-fitting",
+  "run_id": "65daced5-9d2a-4aee-80d0-d6901ab341f3",
+  "session_id": "dca923d1-e62f-4938-90c7-eb88c231ead4",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 200646.233,
+  "model_attempts": 24,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 46972,
+    "cache_read_tokens": 506368,
+    "input_tokens_total": 553340,
+    "completion_tokens": 26319,
+    "total_tokens": 579659,
+    "requests": 24,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 46972,
+    "cache_read_tokens": 506368,
+    "input_tokens_total": 553340,
+    "completion_tokens": 26319,
+    "total_tokens": 579659,
+    "requests": 24,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 28,
+    "tool_statuses": {
+      "success": 27,
+      "error": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/65daced5-9d2a-4aee-80d0-d6901ab341f3.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "369922c7-51a5-4b02-855a-115e3cfacbfd",
+  "harbor_agent_session_id": "raman-fitting__NAK3rnu__agent"
+}

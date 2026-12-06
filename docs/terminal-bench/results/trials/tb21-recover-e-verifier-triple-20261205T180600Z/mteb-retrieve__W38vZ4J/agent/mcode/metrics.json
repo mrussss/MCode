@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/mteb-retrieve",
+  "run_id": "a45e8176-5d99-472f-aed7-10a992ff256e",
+  "session_id": "0bff53c7-cf36-4231-9996-afc72e66d226",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 262453.585,
+  "model_attempts": 28,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 20436,
+    "cache_read_tokens": 228736,
+    "input_tokens_total": 249172,
+    "completion_tokens": 11095,
+    "total_tokens": 260267,
+    "requests": 28,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 20436,
+    "cache_read_tokens": 228736,
+    "input_tokens_total": 249172,
+    "completion_tokens": 11095,
+    "total_tokens": 260267,
+    "requests": 28,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 31,
+    "tool_statuses": {
+      "success": 29,
+      "error": 2
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/a45e8176-5d99-472f-aed7-10a992ff256e.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "74aeda51-1b3d-4c7c-90a7-69547db8a5c7",
+  "harbor_agent_session_id": "mteb-retrieve__W38vZ4J__agent"
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/torch-tensor-parallelism",
+  "run_id": "e3cb0eb4-e975-42de-a8d1-1b56eb79f556",
+  "session_id": "fd6003dc-a135-4c84-82f7-547614ac309f",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 980666.955,
+  "model_attempts": 43,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 29849,
+    "cache_read_tokens": 606720,
+    "input_tokens_total": 636569,
+    "completion_tokens": 19667,
+    "total_tokens": 656236,
+    "requests": 43,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 29849,
+    "cache_read_tokens": 606720,
+    "input_tokens_total": 636569,
+    "completion_tokens": 19667,
+    "total_tokens": 656236,
+    "requests": 43,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 43,
+    "tool_statuses": {
+      "success": 38,
+      "timed_out": 1,
+      "error": 4
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/e3cb0eb4-e975-42de-a8d1-1b56eb79f556.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "03d9598a-5699-4249-a7cd-9d22b37b07f7",
+  "harbor_agent_session_id": "torch-tensor-parallelism__4KTjfb6__agent"
+}

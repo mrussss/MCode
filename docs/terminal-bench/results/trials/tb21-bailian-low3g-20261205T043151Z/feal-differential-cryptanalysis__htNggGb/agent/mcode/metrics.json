@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/feal-differential-cryptanalysis",
+  "run_id": "bd57811f-11d3-404d-b56f-ef91a074fc38",
+  "session_id": "50e4e94e-147e-48a6-95c3-0a357666ed8e",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 449480.251,
+  "model_attempts": 19,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 39030,
+    "cache_read_tokens": 516352,
+    "input_tokens_total": 555382,
+    "completion_tokens": 35142,
+    "total_tokens": 590524,
+    "requests": 19,
+    "retries": 1,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 39030,
+    "cache_read_tokens": 516352,
+    "input_tokens_total": 555382,
+    "completion_tokens": 35142,
+    "total_tokens": 590524,
+    "requests": 19,
+    "retries": 1,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": 1,
+  "usage_complete": false,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 18,
+    "tool_statuses": {
+      "success": 18
+    }
+  },
+  "retries": 1,
+  "provider_failures": {
+    "requests": 1,
+    "retryable": 1,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {
+      "RemoteProtocolError": 1
+    },
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 1,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/bd57811f-11d3-404d-b56f-ef91a074fc38.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "238b23f1-8116-483a-9010-b0dc9f3d33f6",
+  "harbor_agent_session_id": "feal-differential-cryptanalysis__htNggGb__agent"
+}

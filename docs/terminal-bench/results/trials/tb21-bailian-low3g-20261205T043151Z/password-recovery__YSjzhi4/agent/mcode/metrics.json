@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/password-recovery",
+  "run_id": "c71b10d1-6d73-460b-9f2d-bd3413d7aaf4",
+  "session_id": "7ccaf5dd-5321-4fae-aea5-aacb207d211e",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 106140.999,
+  "model_attempts": 17,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 34852,
+    "cache_read_tokens": 346368,
+    "input_tokens_total": 381220,
+    "completion_tokens": 10441,
+    "total_tokens": 391661,
+    "requests": 17,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 34852,
+    "cache_read_tokens": 346368,
+    "input_tokens_total": 381220,
+    "completion_tokens": 10441,
+    "total_tokens": 391661,
+    "requests": 17,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 35,
+    "tool_statuses": {
+      "success": 32,
+      "error": 3
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/c71b10d1-6d73-460b-9f2d-bd3413d7aaf4.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "14a65639-1420-4fad-ab08-f532537cb470",
+  "harbor_agent_session_id": "password-recovery__YSjzhi4__agent"
+}

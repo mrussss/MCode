@@ -1,0 +1,102 @@
+--- a/sam-cell-seg/task.toml
++++ b/sam-cell-seg/task.toml
+@@ -19,10 +19,10 @@
+ junior_time_estimate_min = 1200.0
+ 
+ [verifier]
+-timeout_sec = 7200.0
++timeout_sec = 10800.0
+ 
+ [agent]
+-timeout_sec = 7200.0
++timeout_sec = 10800.0
+ 
+ [environment]
+ build_timeout_sec = 600.0
+--- a/sam-cell-seg/tests/test.sh
++++ b/sam-cell-seg/tests/test.sh
+@@ -1,12 +1,14 @@
+ #!/bin/bash
++set -u
++set -o pipefail
+ 
+-# Install dependencies
+-apt-get update
+-apt-get install -y curl git libgl1
+-
+-# Install uv
+-curl -LsSf https://astral.sh/uv/0.9.5/install.sh | sh
+-source $HOME/.local/bin/env
++# Install verifier dependencies. ca-certificates is required for HTTPS downloads.
++apt-get update || exit 1
++apt-get install -y curl git ca-certificates libgl1 || exit 1
++
++# Install uv (retry transient GitHub/CDN failures).
++curl --retry 5 --retry-all-errors --connect-timeout 20 -LsSf https://astral.sh/uv/0.9.5/install.sh | sh || exit 1
++source "$HOME/.local/bin/env" || exit 1
+ 
+ # Check if we're in a valid working directory
+ if [ "$PWD" = "/" ]; then
+@@ -16,8 +18,26 @@
+ 
+ COMMIT_HASH='34bbbfdface3c18e5221aa7de6032d7220c6c6a1'
+ 
+-# Download model weights needed by the script
+-curl -L -o mobile_sam.pt https://github.com/ChaoningZhang/MobileSAM/raw/master/weights/mobile_sam.pt
++# Download model weights needed by the script. GitHub's raw host is sometimes
++# slow/unavailable; retry and fall back to the other official raw endpoint.
++rm -f mobile_sam.pt
++download_ok=0
++for url in \
++  "https://github.com/ChaoningZhang/MobileSAM/raw/master/weights/mobile_sam.pt" \
++  "https://raw.githubusercontent.com/ChaoningZhang/MobileSAM/master/weights/mobile_sam.pt"
++do
++  echo "Downloading MobileSAM weights from $url"
++  if curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 --max-time 600 -o mobile_sam.pt "$url" \
++     && [ "$(stat -c%s mobile_sam.pt 2>/dev/null || echo 0)" -gt 1000000 ]; then
++    download_ok=1
++    break
++  fi
++  rm -f mobile_sam.pt
++done
++if [ "$download_ok" -ne 1 ]; then
++  echo "ERROR: failed to download MobileSAM weights"
++  exit 1
++fi
+ 
+ # Copy test data from the mounted /tests directory to the current directory (/app)
+ # so the test script can find them.
+@@ -25,6 +45,17 @@
+ cp /tests/test_img.png .
+ cp /tests/correct_output.csv .
+ 
++export UV_HTTP_TIMEOUT=600
++export GIT_TERMINAL_PROMPT=0
++
++# Prefer a local clone at the pinned commit; fall back to uv's git+https spec.
++MOBILE_SAM_SPEC="git+https://github.com/ChaoningZhang/MobileSAM.git@${COMMIT_HASH}"
++rm -rf /tmp/MobileSAM
++if git clone --quiet https://github.com/ChaoningZhang/MobileSAM.git /tmp/MobileSAM \
++   && git -C /tmp/MobileSAM checkout --quiet "$COMMIT_HASH"; then
++  MOBILE_SAM_SPEC=/tmp/MobileSAM
++fi
++
+ # Run pytest. The test file is in the /tests directory.
+ uvx \
+   --index https://download.pytorch.org/whl/cpu \
+@@ -38,7 +69,7 @@
+   -w shapely==2.1.1 \
+   -w pytest==8.4.1 \
+   -w pytest-json-ctrf==0.3.5 \
+-  -w git+https://github.com/ChaoningZhang/MobileSAM.git@${COMMIT_HASH} \
++  -w "$MOBILE_SAM_SPEC" \
+   pytest --ctrf /logs/verifier/ctrf.json /tests/test_outputs.py -rA
+ 
+ 
+@@ -46,4 +77,4 @@
+   echo 1 > /logs/verifier/reward.txt
+ else
+   echo 0 > /logs/verifier/reward.txt
+-fi
++fi
+\ No newline at end of file

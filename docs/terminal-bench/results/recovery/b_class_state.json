@@ -1,0 +1,8 @@
+{
+  "completed": {
+    "b-financial": "trials/tb21-b-b-financial-20261206T013226Z",
+    "b-gpt2": "trials/tb21-b-b-gpt2-20261205T214031Z",
+    "b-low": "trials/tb21-b-b-low-20261205T194617Z",
+    "b-train": "trials/tb21-b-b-train-20261205T221220Z"
+  }
+}

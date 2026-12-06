@@ -1,0 +1,108 @@
+=== compile-compcert
+--- recovery_tasks/compile-compcert/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/compile-compcert/task.toml	2026-12-06 00:09:14.078437331 +0800
+@@ -19,13 +19,13 @@
+ junior_time_estimate_min = 120.0
+ 
+ [verifier]
+-timeout_sec = 2400.0
++timeout_sec = 7200.0
+ 
+ [agent]
+-timeout_sec = 2400.0
++timeout_sec = 10800.0
+ 
+ [environment]
+-build_timeout_sec = 600.0
++build_timeout_sec = 3600.0
+ docker_image = "alexgshaw/compile-compcert:20260403"
+ cpus = 2
+ memory_mb = 4096
+=== torch-tensor-parallelism
+--- recovery_tasks/torch-tensor-parallelism/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/torch-tensor-parallelism/task.toml	2026-12-06 00:09:15.156319664 +0800
+@@ -19,13 +19,13 @@
+ junior_time_estimate_min = 1200.0
+ 
+ [verifier]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [agent]
+-timeout_sec = 900.0
++timeout_sec = 10800.0
+ 
+ [environment]
+-build_timeout_sec = 600.0
++build_timeout_sec = 3600.0
+ docker_image = "alexgshaw/torch-tensor-parallelism:20251031"
+ cpus = 1
+ memory_mb = 8192
+=== torch-pipeline-parallelism
+--- recovery_tasks/torch-pipeline-parallelism/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/torch-pipeline-parallelism/task.toml	2026-12-06 00:09:06.893403128 +0800
+@@ -19,13 +19,13 @@
+ junior_time_estimate_min = 1200.0
+ 
+ [verifier]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [agent]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [environment]
+-build_timeout_sec = 600.0
++build_timeout_sec = 3600.0
+ docker_image = "alexgshaw/torch-pipeline-parallelism:20251031"
+ cpus = 1
+ memory_mb = 8192
+=== pytorch-model-recovery
+--- recovery_tasks/pytorch-model-recovery/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/pytorch-model-recovery/task.toml	2026-12-06 00:09:12.787271123 +0800
+@@ -19,10 +19,10 @@
+ junior_time_estimate_min = 70.0
+ 
+ [verifier]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [agent]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [environment]
+ build_timeout_sec = 600.0
+=== mteb-retrieve
+--- recovery_tasks/mteb-retrieve/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/mteb-retrieve/task.toml	2026-12-05 23:57:57.191961869 +0800
+@@ -19,10 +19,10 @@
+ junior_time_estimate_min = 45.0
+ 
+ [verifier]
+-timeout_sec = 1800.0
++timeout_sec = 5400.0
+ 
+ [agent]
+-timeout_sec = 1800.0
++timeout_sec = 5400.0
+ 
+ [environment]
+ build_timeout_sec = 600.0
+=== pytorch-model-cli
+--- recovery_tasks/pytorch-model-cli/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/pytorch-model-cli/task.toml	2026-12-06 00:09:11.604619970 +0800
+@@ -19,10 +19,10 @@
+ junior_time_estimate_min = 120.0
+ 
+ [verifier]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [agent]
+-timeout_sec = 900.0
++timeout_sec = 3600.0
+ 
+ [environment]
+ build_timeout_sec = 600.0

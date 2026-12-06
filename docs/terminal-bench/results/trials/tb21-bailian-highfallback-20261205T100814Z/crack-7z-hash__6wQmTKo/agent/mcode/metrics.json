@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/crack-7z-hash",
+  "run_id": "71f535d1-cf6a-4c94-968b-9db459662ab9",
+  "session_id": "523782a3-c8ae-4d3f-820b-b10dad3219eb",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 178026.825,
+  "model_attempts": 19,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 24202,
+    "cache_read_tokens": 200832,
+    "input_tokens_total": 225034,
+    "completion_tokens": 15342,
+    "total_tokens": 240376,
+    "requests": 19,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 24202,
+    "cache_read_tokens": 200832,
+    "input_tokens_total": 225034,
+    "completion_tokens": 15342,
+    "total_tokens": 240376,
+    "requests": 19,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 28,
+    "tool_statuses": {
+      "success": 27,
+      "error": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/71f535d1-cf6a-4c94-968b-9db459662ab9.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "fc4eb5d8-e0ea-4620-bf51-4d2567019df8",
+  "harbor_agent_session_id": "crack-7z-hash__6wQmTKo__agent"
+}

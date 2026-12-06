@@ -1,0 +1,16 @@
+{
+  "completed": {
+    "pytorch-model-recovery+cli": {
+      "elapsed_sec": 525,
+      "exit": 0,
+      "job": "trials/tb21-e-fix-20261205T193706Z",
+      "stats": {
+        "completed": 2,
+        "errored": 0,
+        "pending": 0,
+        "running": 0,
+        "total": null
+      }
+    }
+  }
+}

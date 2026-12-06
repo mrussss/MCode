@@ -1,0 +1,80 @@
+[
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "dna-assembly__n9W2wf7",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "kv-store-grpc__ZhfhduQ",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "openssl-selfsigned-cert__EGfe3e2",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "pypi-server__fkR8NnV",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "qemu-alpine-ssh__FhAskws",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "schemelike-metacircular-eval__z9UMFZ9",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-formal-20261204T164606Z",
+    "trial": "torch-pipeline-parallelism__aMm69eC",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-high-20261205T082446Z",
+    "trial": "merge-diff-arc-agi-task__iHPemzR",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-high4g-20261205T094031Z",
+    "trial": "compile-compcert__QfAKMmm",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-high4g-20261205T094031Z",
+    "trial": "train-fasttext__uvvrXze",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-low2g-20261205T035340Z",
+    "trial": "build-pov-ray__XnCNjgK",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-low2g-20261205T035340Z",
+    "trial": "cobol-modernization__2EcV824",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  },
+  {
+    "job": "tb21-bailian-recovery-20261205T005944Z",
+    "trial": "log-summary-date-ranges__3ZGqXsh",
+    "phase": "first",
+    "reason": "no usable result, exception or metrics"
+  }
+]

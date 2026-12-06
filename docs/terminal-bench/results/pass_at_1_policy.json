@@ -1,0 +1,163 @@
+{
+  "name": "environment_adjusted_pass_at_1",
+  "rule": "Each task counts once. After a documented evaluation environment repair, use one valid Verifier verdict from a completed trial whose Agent finished within the original task limit.",
+  "timeout_scope": "Judge the Agent duration against the original task limit. The Verifier must complete with a valid verdict. Dependency setup and Verifier runtime are outside the Agent budget.",
+  "environment_exclusions": {
+    "compile-compcert": {
+      "category": "environment_and_verifier",
+      "reason": "Agent 依赖安装受阻并超时，Verifier 下载 uv 时遇 HTTP/2 错误。预装工具链并修复下载后，重跑通过。",
+      "original_trial": "trials/tb21-bailian-highfallback-20261205T100814Z/compile-compcert__jTBzhoh",
+      "first_evidence": [
+        "trials/tb21-bailian-highfallback-20261205T100814Z/compile-compcert__jTBzhoh/exception.txt",
+        "trials/tb21-bailian-highfallback-20261205T100814Z/compile-compcert__jTBzhoh/verifier/test-stdout-excerpt.txt"
+      ],
+      "repair_evidence": [
+        "recovery/recovery-dockerfiles.diff",
+        "recovery/compile-verifier-uv.diff"
+      ],
+      "replacement_trial": "trials/tb21-recover-a-compile-20261205T165908Z/compile-compcert__dpgkgRa",
+      "original_time_limits_sec": {
+        "agent": 2400,
+        "verifier": 2400
+      }
+    },
+    "mteb-retrieve": {
+      "category": "verifier_timeout",
+      "reason": "Agent 已完成，评判阶段超时且未给分。重跑将 Verifier 准备和 pytest 执行分开计时。",
+      "original_trial": "trials/tb21-bailian-low3g-20261205T043151Z/mteb-retrieve__oEbHvwH",
+      "first_evidence": [
+        "trials/tb21-bailian-low3g-20261205T043151Z/mteb-retrieve__oEbHvwH/result.json",
+        "trials/tb21-bailian-low3g-20261205T043151Z/mteb-retrieve__oEbHvwH/exception.txt"
+      ],
+      "repair_evidence": [
+        "recovery/recovery-timeouts.diff",
+        "trials/tb21-recover-e-verifier-triple-20261205T180600Z/mteb-retrieve__W38vZ4J/verifier/setup-and-test-excerpt.txt"
+      ],
+      "replacement_trial": "trials/tb21-recover-e-verifier-triple-20261205T180600Z/mteb-retrieve__W38vZ4J",
+      "original_time_limits_sec": {
+        "agent": 1800,
+        "verifier": 1800
+      }
+    },
+    "pytorch-model-recovery": {
+      "category": "verifier_dependency",
+      "reason": "Agent 已完成，首次 Verifier 超时。恢复记录将问题定位为 CUDA torch 下载，改用 CPU wheel 后重跑通过。",
+      "original_trial": "trials/tb21-bailian-low2g-20261205T035340Z/pytorch-model-recovery__6XnH2kU",
+      "first_evidence": [
+        "trials/tb21-bailian-low2g-20261205T035340Z/pytorch-model-recovery__6XnH2kU/result.json",
+        "trials/tb21-bailian-low2g-20261205T035340Z/pytorch-model-recovery__6XnH2kU/exception.txt"
+      ],
+      "repair_evidence": [
+        "recovery/configs/e-fix.yaml"
+      ],
+      "replacement_trial": "trials/tb21-e-fix-20261205T193706Z/pytorch-model-recovery__cYGhvai",
+      "original_time_limits_sec": {
+        "agent": 900,
+        "verifier": 900
+      }
+    },
+    "pytorch-model-cli": {
+      "category": "verifier_dependency",
+      "reason": "Agent 已完成，首次 Verifier 超时。预装依赖后完成评判，但 CLI 预测测试失败，记为 Fail。",
+      "original_trial": "trials/tb21-bailian-low3g-20261205T043151Z/pytorch-model-cli__bRfQ5gS",
+      "first_evidence": [
+        "trials/tb21-bailian-low3g-20261205T043151Z/pytorch-model-cli__bRfQ5gS/result.json",
+        "trials/tb21-bailian-low3g-20261205T043151Z/pytorch-model-cli__bRfQ5gS/exception.txt"
+      ],
+      "repair_evidence": [
+        "trials/tb21-recover-e-verifier-triple-20261205T180600Z/pytorch-model-cli__ppdW62j/verifier/test-stdout-excerpt.txt",
+        "recovery/recovery-dockerfiles.diff",
+        "recovery/configs/e-fix.yaml"
+      ],
+      "replacement_trial": "trials/tb21-e-fix-20261205T193706Z/pytorch-model-cli__3JzpHsb",
+      "original_time_limits_sec": {
+        "agent": 900,
+        "verifier": 900
+      }
+    },
+    "qemu-alpine-ssh": {
+      "category": "verifier_dependency",
+      "reason": "首次 Agent 超时，且 Debian 软件源 404 导致 Verifier 未运行断言。修复软件源后，Agent 在原 900 秒内完成，Verifier 通过。",
+      "original_trial": "trials/tb21-bailian-recovery-20261205T005944Z/qemu-alpine-ssh__82fbxSa",
+      "first_evidence": [
+        "trials/tb21-bailian-recovery-20261205T005944Z/qemu-alpine-ssh__82fbxSa/exception.txt",
+        "trials/tb21-bailian-recovery-20261205T005944Z/qemu-alpine-ssh__82fbxSa/verifier/test-stdout.txt"
+      ],
+      "repair_evidence": [
+        "envfix/patches/qemu-alpine-ssh.diff"
+      ],
+      "replacement_trial": "trials/tb21-envfix-stage2-20261206T044449Z/qemu-alpine-ssh__WCfgYXS",
+      "original_time_limits_sec": {
+        "agent": 900,
+        "verifier": 900
+      }
+    },
+    "qemu-startup": {
+      "category": "verifier_dependency",
+      "reason": "Agent 已完成，首次 Verifier 因 Debian 软件源 404 无法安装依赖。改用固定快照源后重跑通过。",
+      "original_trial": "trials/tb21-bailian-highfallback-20261205T100814Z/qemu-startup__txWDw2h",
+      "first_evidence": [
+        "trials/tb21-bailian-highfallback-20261205T100814Z/qemu-startup__txWDw2h/verifier/test-stdout.txt"
+      ],
+      "repair_evidence": [
+        "envfix/patches/qemu-startup.diff"
+      ],
+      "replacement_trial": "trials/tb21-envfix-stage1-20261206T031857Z/qemu-startup__cYvg3wY",
+      "original_time_limits_sec": {
+        "agent": 900,
+        "verifier": 900
+      }
+    },
+    "query-optimize": {
+      "category": "harness_input",
+      "reason": "Adapter 在 Agent 开始执行前因输入校验拒绝任务。按 Harbor 规则去除首尾空白并同步任务校验哈希后重跑通过。",
+      "original_trial": "trials/tb21-bailian-low3g-20261205T043151Z/query-optimize__aRgRywB",
+      "first_evidence": [
+        "trials/tb21-bailian-low3g-20261205T043151Z/query-optimize__aRgRywB/exception.txt"
+      ],
+      "repair_evidence": [
+        "recovery/query-optimize-instruction.txt",
+        "recovery/query-optimize-task-scope.diff"
+      ],
+      "replacement_trial": "trials/tb21-recover-d-query-optimize-20261205T163645Z/query-optimize__DwfxXxZ",
+      "original_time_limits_sec": {
+        "agent": 900,
+        "verifier": 1800
+      }
+    },
+    "sam-cell-seg": {
+      "category": "provider_and_verifier",
+      "reason": "首次遇 Provider 读取失败，Verifier 又缺少 MobileSAM 权重。修复权重下载后，补测完成并通过全部测试。",
+      "original_trial": "trials/tb21-bailian-high4g-20261205T094031Z/sam-cell-seg__XC53aXb",
+      "first_evidence": [
+        "trials/tb21-bailian-high4g-20261205T094031Z/sam-cell-seg__XC53aXb/agent/mcode/metrics.json",
+        "trials/tb21-bailian-high4g-20261205T094031Z/sam-cell-seg__XC53aXb/verifier/weight-download-error.txt"
+      ],
+      "repair_evidence": [
+        "envfix/patches/sam-cell-seg.diff"
+      ],
+      "replacement_trial": "trials/tb21-envfix-stage3-20261206T045426Z/sam-cell-seg__SgPJtzk",
+      "original_time_limits_sec": {
+        "agent": 7200,
+        "verifier": 7200
+      }
+    },
+    "torch-tensor-parallelism": {
+      "category": "environment_repair",
+      "reason": "首次 Agent 超时，恢复过程中 Verifier 遇到 CUDA 依赖下载超时。切换 CPU wheel 后，Agent 在原时限内完成且通过全部测试。",
+      "original_trial": "trials/tb21-bailian-formal-20261204T164606Z/torch-tensor-parallelism__wvbmwzZ",
+      "first_evidence": [
+        "trials/tb21-bailian-formal-20261204T164606Z/torch-tensor-parallelism__wvbmwzZ/exception.txt"
+      ],
+      "repair_evidence": [
+        "trials/tb21-recover-a-torch-tensor-20261205T172249Z/torch-tensor-parallelism__4KTjfb6/verifier/test-stdout.txt",
+        "recovery/verifier-cpu-torch.diff"
+      ],
+      "replacement_trial": "trials/tb21-recoverfix-torch-tensor-parallelism-20261205T191602Z/torch-tensor-parallelism__MgKLNPW",
+      "original_time_limits_sec": {
+        "agent": 900,
+        "verifier": 900
+      }
+    }
+  }
+}

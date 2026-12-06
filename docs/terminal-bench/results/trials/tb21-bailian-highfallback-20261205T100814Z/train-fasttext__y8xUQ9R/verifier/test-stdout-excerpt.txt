@@ -1,0 +1,132 @@
+Hit:1 http://deb.debian.org/debian bookworm InRelease
+Hit:2 http://deb.debian.org/debian bookworm-updates InRelease
+Hit:3 http://deb.debian.org/debian-security bookworm-security InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  binutils binutils-common binutils-x86-64-linux-gnu bzip2 cpp cpp-12 dirmngr
+  dpkg dpkg-dev fakeroot fontconfig-config fonts-dejavu-core g++ g++-12 gcc
+  gcc-12 git-man gnupg gnupg-l10n gnupg-utils gpg gpg-agent gpg-wks-client
+  gpg-wks-server gpgconf gpgsm gpgv krb5-locales less libabsl20220623
+  libalgorithm-diff-perl libalgorithm-diff-xs-perl libalgorithm-merge-perl
+  libaom3 libasan8 libassuan0 libatomic1 libavif15 libbinutils libbrotli1
+  libbsd0 libc-bin libc-dev-bin libc-devtools libc6 libc6-dev libcbor0.8
+  libcc1-0 libcrypt-dev libctf-nobfd0 libctf0 libcurl3-gnutls libcurl4
+  libdav1d6 libde265-0 libdeflate0 libdpkg-perl libedit2 liberror-perl
+  libexpat1 libfakeroot libfido2-1 libfile-fcntllock-perl libfontconfig1
+  libfreetype6 libgav1-1 libgcc-12-dev libgd3 libgdbm-compat4 libgomp1
+  libgprofng0 libgssapi-krb5-2 libheif1 libisl23 libitm1 libjansson4 libjbig0
+  libjpeg62-turbo libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libksba8
+  libldap-2.5-0 libldap-common liblerc4 liblocale-gettext-perl liblsan0
+  liblzma5 libmpc3 libmpfr6 libnghttp2-14 libnpth0 libnsl-dev libnsl2 libnuma1
+  libperl5.36 libpng16-16 libquadmath0 librav1e0 librtmp1 libsasl2-2
+  libsasl2-modules libsasl2-modules-db libssh2-1 libssl3 libstdc++-12-dev
+  libsvtav1enc1 libtiff6 libtirpc-common libtirpc-dev libtirpc3 libtsan2
+  libubsan1 libwebp7 libx11-6 libx11-data libx265-199 libxau6 libxcb1
+  libxdmcp6 libxext6 libxmuu1 libxpm4 libyuv0 linux-libc-dev make manpages
+  manpages-dev openssh-client openssl patch perl perl-base perl-modules-5.36
+  pinentry-curses rpcsvc-proto xauth xz-utils
+Suggested packages:
+  binutils-doc bzip2-doc cpp-doc gcc-12-locales cpp-12-doc dbus-user-session
+  libpam-systemd pinentry-gnome3 tor debsig-verify debian-keyring g++-multilib
+  g++-12-multilib gcc-12-doc gcc-multilib autoconf automake libtool flex bison
+  gdb gcc-doc gcc-12-multilib gettext-base git-daemon-run
+
+[Middle omitted from repository copy]
+Setting up g++ (4:12.2.0-3) ...
+update-alternatives: using /usr/bin/g++ to provide /usr/bin/c++ (c++) in auto mode
+Setting up build-essential (12.9) ...
+Processing triggers for libc-bin (2.36-9+deb12u14) ...
+Cloning into '/opt/fastText'...
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/args.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/autotune.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/matrix.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/dictionary.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/loss.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/productquantizer.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/densematrix.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/quantmatrix.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/vector.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/model.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/utils.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/meter.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG -c src/fasttext.cc
+c++ -pthread -std=c++17 -march=native -O3 -funroll-loops -DNDEBUG args.o autotune.o matrix.o dictionary.o loss.o productquantizer.o densematrix.o quantmatrix.o vector.o model.o utils.o meter.o fasttext.o src/main.cc -o fasttext
+downloading uv 0.9.5 x86_64-unknown-linux-gnu
+no checksums to verify
+installing to /root/.local/bin
+  uv
+  uvx
+everything's installed!
+
+To add $HOME/.local/bin to your PATH, either restart your shell or run:
+
+    source $HOME/.local/bin/env (sh, bash, zsh)
+    source $HOME/.local/bin/env.fish (fish)
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+Downloading cpython-3.11.14-linux-x86_64-gnu (download) (28.7MiB)
+ Downloading cpython-3.11.14-linux-x86_64-gnu (download)
+Downloading pygments (1.2MiB)
+ Downloading pygments
+Installed 6 packages in 9ms
+============================= test session starts ==============================
+platform linux -- Python 3.11.14, pytest-8.4.1, pluggy-1.7.0
+rootdir: /tests
+plugins: json-ctrf-0.3.5
+collected 2 items
+
+../tests/test_outputs.py FF                                              [100%]
+
+=================================== FAILURES ===================================
+________________________________ test_accuracy _________________________________
+
+    def test_accuracy():
+        """Test accuracy of the fasttext model on the test set using CLI tool."""
+        result = subprocess.run(
+            ["fasttext", "test", "/app/model.bin", "/tests/private_test.txt"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    
+        # Parse output format: "N\t10000\nP@1\t0.621\nR@1\t0.621"
+        accuracy = None
+        for line in result.stdout.split("\n"):
+            if line.startswith("P@1"):
+                parts = line.split("\t")
+                if len(parts) >= 2:
+                    accuracy = float(parts[1])
+                    break
+    
+        if accuracy is None:
+>           raise AssertionError(
+                f"Could not parse accuracy from fasttext output.\nStdout: {result.stdout}\nStderr: {result.stderr}"
+            )
+E           AssertionError: Could not parse accuracy from fasttext output.
+E           Stdout: 
+E           Stderr: terminate called after throwing an instance of 'std::invalid_argument'
+E             what():  /app/model.bin cannot be opened for loading!
+
+/tests/test_outputs.py:29: AssertionError
+_______________________________ test_model_size ________________________________
+
+    def test_model_size():
+        """Test the size of the model."""
+>       model_size = os.path.getsize("/app/model.bin")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/tests/test_outputs.py:40: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+filename = '/app/model.bin'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '/app/model.bin'
+
+<frozen genericpath>:50: FileNotFoundError
+=========================== short test summary info ============================
+FAILED ../tests/test_outputs.py::test_accuracy - AssertionError: Could not pa...
+FAILED ../tests/test_outputs.py::test_model_size - FileNotFoundError: [Errno ...
+============================== 2 failed in 0.05s ===============================

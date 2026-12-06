@@ -1,0 +1,40 @@
+{
+    "schema_version": 1,
+    "id": "9e73efcd-02cf-4688-bf6b-b64569696bc7",
+    "started_at": "2026-12-06T01:22:54.706053",
+    "updated_at": "2026-12-06T01:42:00.253236",
+    "finished_at": "2026-12-06T01:42:00.253236",
+    "n_total_trials": 1,
+    "stats": {
+        "n_completed_trials": 1,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "mcode__deepseek-flash__adhoc": {
+                "n_trials": 1,
+                "n_errors": 0,
+                "metrics": [
+                    {
+                        "mean": 0.0
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "0.0": [
+                            "torch-tensor-parallelism__4KTjfb6"
+                        ]
+                    }
+                },
+                "exception_stats": {}
+            }
+        },
+        "n_input_tokens": 636569,
+        "n_cache_tokens": 606720,
+        "n_output_tokens": 19667,
+        "cost_usd": null
+    }
+}

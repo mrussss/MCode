@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/pytorch-model-cli",
+  "run_id": "48498130-c70d-4a4e-b8e3-303fed288720",
+  "session_id": "ca283741-c054-4003-8ba1-24dc430fca89",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 790856.235,
+  "model_attempts": 47,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 44521,
+    "cache_read_tokens": 1130240,
+    "input_tokens_total": 1174761,
+    "completion_tokens": 28595,
+    "total_tokens": 1203356,
+    "requests": 47,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 44521,
+    "cache_read_tokens": 1130240,
+    "input_tokens_total": 1174761,
+    "completion_tokens": 28595,
+    "total_tokens": 1203356,
+    "requests": 47,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 54,
+    "tool_statuses": {
+      "success": 48,
+      "error": 6
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/48498130-c70d-4a4e-b8e3-303fed288720.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "570576dd-8e52-4d97-92f6-1a6bf33fd651",
+  "harbor_agent_session_id": "pytorch-model-cli__bRfQ5gS__agent"
+}

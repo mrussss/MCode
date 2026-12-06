@@ -1,0 +1,14 @@
+{
+  "builds": {
+    "a-compile": "ok",
+    "a-torch-tensor": "ok",
+    "e-torch-pipeline": "ok"
+  },
+  "completed": {
+    "a-compile": "trials/tb21-recover-a-compile-20261205T165908Z",
+    "a-torch-tensor": "trials/tb21-recover-a-torch-tensor-20261205T172249Z",
+    "d-query-optimize": "trials/tb21-recover-d-query-optimize-20261205T163645Z",
+    "e-torch-pipeline": "trials/tb21-recover-e-torch-pipeline-20261205T174212Z",
+    "e-verifier-triple": "trials/tb21-recover-e-verifier-triple-20261205T180600Z"
+  }
+}

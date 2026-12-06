@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/torch-pipeline-parallelism",
+  "run_id": "8a07c507-3494-4b7b-81a2-c6cde4529fda",
+  "session_id": "f1d8e133-da95-4159-bcf5-e98c39e92ee3",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 899892.448,
+  "model_attempts": 68,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 72981,
+    "cache_read_tokens": 2126336,
+    "input_tokens_total": 2199317,
+    "completion_tokens": 39031,
+    "total_tokens": 2238348,
+    "requests": 68,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 72981,
+    "cache_read_tokens": 2126336,
+    "input_tokens_total": 2199317,
+    "completion_tokens": 39031,
+    "total_tokens": 2238348,
+    "requests": 68,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": 1,
+  "usage_complete": false,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 77,
+    "tool_statuses": {
+      "success": 67,
+      "error": 8,
+      "invalid": 1,
+      "timed_out": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/8a07c507-3494-4b7b-81a2-c6cde4529fda.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "d46585af-5da9-4170-a3de-9ce83dd91138",
+  "harbor_agent_session_id": "torch-pipeline-parallelism__JYM2C5J__agent"
+}

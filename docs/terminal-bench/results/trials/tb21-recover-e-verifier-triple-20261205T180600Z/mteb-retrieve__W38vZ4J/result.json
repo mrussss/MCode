@@ -1,0 +1,127 @@
+{
+    "schema_version": 1,
+    "id": "74aeda51-1b3d-4c7c-90a7-69547db8a5c7",
+    "task_name": "terminal-bench/mteb-retrieve",
+    "trial_name": "mteb-retrieve__W38vZ4J",
+    "trial_uri": "file://trials/tb21-recover-e-verifier-triple-20261205T180600Z/mteb-retrieve__W38vZ4J",
+    "task_id": {
+        "path": "source:ops/recovery_tasks/mteb-retrieve"
+    },
+    "source": null,
+    "task_checksum": "c172560df8aecbc7e95f6bc5f251cf6ef6e0f5a36d273d0c765f71375004654e",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "source:ops/recovery_tasks/mteb-retrieve",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "mteb-retrieve__W38vZ4J",
+        "trials_dir": "trials/tb21-recover-e-verifier-triple-20261205T180600Z",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "mcode.evaluation.terminal_bench.agent:MCodeHarborAgent",
+            "model_name": "deepseek/deepseek-flash",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "596d1642-b423-4448-8b44-ead26de99d8d",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "mcode",
+        "version": "0.1.0",
+        "model_info": {
+            "name": "deepseek-flash",
+            "provider": "deepseek"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 249172,
+        "n_cache_tokens": 228736,
+        "n_output_tokens": 11095,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-05T18:06:09.471965Z",
+    "finished_at": "2026-12-05T19:11:26.480144Z",
+    "environment_setup": {
+        "started_at": "2026-12-05T18:06:09.520798Z",
+        "finished_at": "2026-12-05T18:06:11.680143Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-05T18:06:11.680196Z",
+        "finished_at": "2026-12-05T18:06:11.680282Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-05T18:06:11.680347Z",
+        "finished_at": "2026-12-05T18:10:45.864178Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-05T18:10:46.165849Z",
+        "finished_at": "2026-12-05T19:11:22.046844Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

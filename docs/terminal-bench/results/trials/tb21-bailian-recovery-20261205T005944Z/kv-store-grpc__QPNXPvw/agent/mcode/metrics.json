@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/kv-store-grpc",
+  "run_id": "1d8c3c32-b929-4316-94db-d40b2196ed68",
+  "session_id": "4cf78394-7ec7-49e8-a0c2-3037684c1301",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 98451.483,
+  "model_attempts": 17,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 13493,
+    "cache_read_tokens": 124928,
+    "input_tokens_total": 138421,
+    "completion_tokens": 6847,
+    "total_tokens": 145268,
+    "requests": 17,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 13493,
+    "cache_read_tokens": 124928,
+    "input_tokens_total": 138421,
+    "completion_tokens": 6847,
+    "total_tokens": 145268,
+    "requests": 17,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 19,
+    "tool_statuses": {
+      "success": 19
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/1d8c3c32-b929-4316-94db-d40b2196ed68.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "61822034-b20f-43bf-b95a-5af40591a5bd",
+  "harbor_agent_session_id": "kv-store-grpc__QPNXPvw__agent"
+}

@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/multi-source-data-merger",
+  "run_id": "fa211915-2ab4-45be-baf0-bdb8317fbf6b",
+  "session_id": "33627498-bb5d-478b-abf6-3c382a1ffc8b",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 116969.243,
+  "model_attempts": 15,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 20508,
+    "cache_read_tokens": 153984,
+    "input_tokens_total": 174492,
+    "completion_tokens": 15786,
+    "total_tokens": 190278,
+    "requests": 15,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 20508,
+    "cache_read_tokens": 153984,
+    "input_tokens_total": 174492,
+    "completion_tokens": 15786,
+    "total_tokens": 190278,
+    "requests": 15,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 17,
+    "tool_statuses": {
+      "success": 17
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/fa211915-2ab4-45be-baf0-bdb8317fbf6b.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "3239163a-41d7-4c35-93bf-0bfaaf54b091",
+  "harbor_agent_session_id": "multi-source-data-merger__GQV3yc8__agent"
+}

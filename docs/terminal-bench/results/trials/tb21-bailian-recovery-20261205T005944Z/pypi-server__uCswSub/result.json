@@ -1,0 +1,129 @@
+{
+    "schema_version": 1,
+    "id": "12a1397b-6d3a-4eb9-997b-b78520fc5ec7",
+    "task_name": "terminal-bench/pypi-server",
+    "trial_name": "pypi-server__uCswSub",
+    "trial_uri": "file://trials/tb21-bailian-recovery-20261205T005944Z/pypi-server__uCswSub",
+    "task_id": {
+        "org": "terminal-bench",
+        "name": "pypi-server",
+        "ref": "sha256:1a1e0542f58e2d3362fec17a9bbb98667717d9a4a3e9a4c8413d3150a4fa0ff1"
+    },
+    "source": "terminal-bench/terminal-bench-2-1",
+    "task_checksum": "9eb21236249d5b42ee64c7229bb1e5a3b3c0be7ed5ee9801bdd0d16ca575941a",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "terminal-bench/pypi-server",
+            "ref": "sha256:1a1e0542f58e2d3362fec17a9bbb98667717d9a4a3e9a4c8413d3150a4fa0ff1",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "terminal-bench/terminal-bench-2-1"
+        },
+        "trial_name": "pypi-server__uCswSub",
+        "trials_dir": "trials/tb21-bailian-recovery-20261205T005944Z",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "mcode.evaluation.terminal_bench.agent:MCodeHarborAgent",
+            "model_name": "deepseek/deepseek-flash",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "ee42f80d-f416-477f-a411-260d464e074c",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "mcode",
+        "version": "0.1.0",
+        "model_info": {
+            "name": "deepseek-flash",
+            "provider": "deepseek"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 129533,
+        "n_cache_tokens": 112000,
+        "n_output_tokens": 9147,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-05T01:45:54.661729Z",
+    "finished_at": "2026-12-05T01:48:14.248508Z",
+    "environment_setup": {
+        "started_at": "2026-12-05T01:45:54.663712Z",
+        "finished_at": "2026-12-05T01:45:56.149913Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-05T01:45:56.149938Z",
+        "finished_at": "2026-12-05T01:45:56.149966Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-05T01:45:56.150007Z",
+        "finished_at": "2026-12-05T01:47:10.708312Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-05T01:47:10.990959Z",
+        "finished_at": "2026-12-05T01:48:10.457602Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

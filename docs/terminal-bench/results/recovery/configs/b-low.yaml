@@ -1,0 +1,17 @@
+jobs_dir: trials
+n_attempts: 1
+n_concurrent_trials: 3
+retry:
+  max_retries: 0
+environment:
+  type: docker
+agents:
+  - import_path: mcode.evaluation.terminal_bench.agent:MCodeHarborAgent
+    model_name: deepseek/deepseek-flash
+tasks:
+  - path: source:ops/recovery_tasks/adaptive-rejection-sampler
+  - path: source:ops/recovery_tasks/configure-git-webserver
+  - path: source:ops/recovery_tasks/gcode-to-text
+  - path: source:ops/recovery_tasks/largest-eigenval
+  - path: source:ops/recovery_tasks/make-doom-for-mips
+  - path: source:ops/recovery_tasks/extract-moves-from-video

@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 
 BASELINE = "4d0cea7f23f732aa8e9c0ded489caf63552bf399"
 ROOT = Path(__file__).resolve().parents[2]
-ARCHIVE = ROOT / "docs/reports/artifacts/context-evaluation-real-model.json"
+ARCHIVE = ROOT / "docs/archive/context-management/evidence/context-evaluation-real-model.json"
 
 
 async def recover(archive, destination):

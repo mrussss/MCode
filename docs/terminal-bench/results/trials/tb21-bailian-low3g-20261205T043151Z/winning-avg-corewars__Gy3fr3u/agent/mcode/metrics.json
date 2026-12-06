@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/winning-avg-corewars",
+  "run_id": "d6282d31-b966-4e50-b2e9-c167596eeb22",
+  "session_id": "eaed969c-0f70-4e20-bcd5-13d903433037",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 1500151.228,
+  "model_attempts": 124,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 167130,
+    "cache_read_tokens": 10430336,
+    "input_tokens_total": 10597466,
+    "completion_tokens": 101429,
+    "total_tokens": 10698895,
+    "requests": 124,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 167130,
+    "cache_read_tokens": 10430336,
+    "input_tokens_total": 10597466,
+    "completion_tokens": 101429,
+    "total_tokens": 10698895,
+    "requests": 124,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 127,
+    "tool_statuses": {
+      "success": 126,
+      "timed_out": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/d6282d31-b966-4e50-b2e9-c167596eeb22.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "85044394-1f74-45ad-806d-dec1887370eb",
+  "harbor_agent_session_id": "winning-avg-corewars__Gy3fr3u__agent"
+}

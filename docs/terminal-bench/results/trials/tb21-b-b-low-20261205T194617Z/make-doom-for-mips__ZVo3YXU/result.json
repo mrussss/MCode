@@ -1,0 +1,127 @@
+{
+    "schema_version": 1,
+    "id": "ee1a80de-0807-4ae8-a328-f475506af4a7",
+    "task_name": "terminal-bench/make-doom-for-mips",
+    "trial_name": "make-doom-for-mips__ZVo3YXU",
+    "trial_uri": "file://trials/tb21-b-b-low-20261205T194617Z/make-doom-for-mips__ZVo3YXU",
+    "task_id": {
+        "path": "source:ops/recovery_tasks/make-doom-for-mips"
+    },
+    "source": null,
+    "task_checksum": "61d238891e34d207fe0a9b9fa5e9058676237d8c6929e9f83f781766eca38883",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "source:ops/recovery_tasks/make-doom-for-mips",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "make-doom-for-mips__ZVo3YXU",
+        "trials_dir": "trials/tb21-b-b-low-20261205T194617Z",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "mcode.evaluation.terminal_bench.agent:MCodeHarborAgent",
+            "model_name": "deepseek/deepseek-flash",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "e4bf9f3b-e308-44a9-bc93-d3d84cd664e5",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "mcode",
+        "version": "0.1.0",
+        "model_info": {
+            "name": "deepseek-flash",
+            "provider": "deepseek"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 14270737,
+        "n_cache_tokens": 14067584,
+        "n_output_tokens": 85505,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-05T20:04:40.562108Z",
+    "finished_at": "2026-12-05T20:31:26.747280Z",
+    "environment_setup": {
+        "started_at": "2026-12-05T20:04:40.564573Z",
+        "finished_at": "2026-12-05T20:04:41.970334Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-05T20:04:41.970355Z",
+        "finished_at": "2026-12-05T20:04:41.970399Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-05T20:04:41.970450Z",
+        "finished_at": "2026-12-05T20:26:00.713670Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-05T20:26:00.977350Z",
+        "finished_at": "2026-12-05T20:31:22.900887Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

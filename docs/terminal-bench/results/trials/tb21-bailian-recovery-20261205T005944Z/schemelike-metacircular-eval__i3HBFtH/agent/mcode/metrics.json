@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/schemelike-metacircular-eval",
+  "run_id": "07c78731-6215-49ae-bff4-087bfb5787de",
+  "session_id": "06e5b223-189f-4877-bece-7f50aed10517",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 2399876.81,
+  "model_attempts": 129,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 248303,
+    "cache_read_tokens": 17072128,
+    "input_tokens_total": 17320431,
+    "completion_tokens": 197644,
+    "total_tokens": 17518075,
+    "requests": 129,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 248303,
+    "cache_read_tokens": 17072128,
+    "input_tokens_total": 17320431,
+    "completion_tokens": 197644,
+    "total_tokens": 17518075,
+    "requests": 129,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": 1,
+  "usage_complete": false,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 134,
+    "tool_statuses": {
+      "success": 132,
+      "error": 2
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/07c78731-6215-49ae-bff4-087bfb5787de.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "8565e3b1-af42-46a2-9f97-01c83c790582",
+  "harbor_agent_session_id": "schemelike-metacircular-eval__i3HBFtH__agent"
+}

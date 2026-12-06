@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/qemu-startup",
+  "run_id": "f5e0f80b-b5a7-4f5f-9a52-e02e8309f167",
+  "session_id": "5c2d1a0f-587b-44af-9aaf-2a9315e1ee03",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 285238.374,
+  "model_attempts": 30,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 35732,
+    "cache_read_tokens": 424064,
+    "input_tokens_total": 459796,
+    "completion_tokens": 23859,
+    "total_tokens": 483655,
+    "requests": 30,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 35732,
+    "cache_read_tokens": 424064,
+    "input_tokens_total": 459796,
+    "completion_tokens": 23859,
+    "total_tokens": 483655,
+    "requests": 30,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 36,
+    "tool_statuses": {
+      "success": 29,
+      "error": 7
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/f5e0f80b-b5a7-4f5f-9a52-e02e8309f167.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "5c34c8e2-b122-4bd1-ac81-ab71e56fbcd5",
+  "harbor_agent_session_id": "qemu-startup__cYvg3wY__agent"
+}

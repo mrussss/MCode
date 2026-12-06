@@ -1,0 +1,62 @@
+{
+    "schema_version": 1,
+    "id": "ba64aeb2-e37c-4b2c-8d1c-e505e4617a11",
+    "started_at": "2026-12-05T18:08:26.892799",
+    "updated_at": "2026-12-06T00:25:22.357334",
+    "finished_at": "2026-12-06T00:25:22.357334",
+    "n_total_trials": 13,
+    "stats": {
+        "n_completed_trials": 13,
+        "n_errored_trials": 5,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "mcode__deepseek-flash__terminal-bench/terminal-bench-2-1": {
+                "n_trials": 13,
+                "n_errors": 5,
+                "metrics": [
+                    {
+                        "mean": 0.6153846153846154
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "mcmc-sampling-stan__Z5tpiXg",
+                            "filter-js-from-html__ZcwmCbm",
+                            "dna-insert__VLFCsz5",
+                            "rstan-to-pystan__Z66zHMw",
+                            "install-windows-3.11__bLAyZk2",
+                            "crack-7z-hash__6wQmTKo",
+                            "protein-assembly__4KQqZWy",
+                            "portfolio-optimization__rbGZfKZ"
+                        ],
+                        "0.0": [
+                            "gpt2-codegolf__Z6ksYiy",
+                            "train-fasttext__y8xUQ9R",
+                            "compile-compcert__jTBzhoh",
+                            "qemu-startup__txWDw2h",
+                            "financial-document-processor__UkfX9PF"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "AgentTimeoutError": [
+                        "gpt2-codegolf__Z6ksYiy",
+                        "filter-js-from-html__ZcwmCbm",
+                        "train-fasttext__y8xUQ9R",
+                        "compile-compcert__jTBzhoh",
+                        "financial-document-processor__UkfX9PF"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 32065971,
+        "n_cache_tokens": 31292032,
+        "n_output_tokens": 475847,
+        "cost_usd": null
+    }
+}

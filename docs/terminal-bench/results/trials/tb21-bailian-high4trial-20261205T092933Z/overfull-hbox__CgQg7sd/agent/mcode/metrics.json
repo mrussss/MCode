@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/overfull-hbox",
+  "run_id": "c0a78ff7-d96f-490d-808b-ad3d3dffedc7",
+  "session_id": "8db4e8c7-e9d0-4341-8124-18ce3e85d207",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 341757.652,
+  "model_attempts": 43,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 30130,
+    "cache_read_tokens": 694656,
+    "input_tokens_total": 724786,
+    "completion_tokens": 18270,
+    "total_tokens": 743056,
+    "requests": 43,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 30130,
+    "cache_read_tokens": 694656,
+    "input_tokens_total": 724786,
+    "completion_tokens": 18270,
+    "total_tokens": 743056,
+    "requests": 43,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 44,
+    "tool_statuses": {
+      "success": 40,
+      "error": 4
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/c0a78ff7-d96f-490d-808b-ad3d3dffedc7.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "2ee02f9d-6b29-4c06-9edf-3d94cbedf455",
+  "harbor_agent_session_id": "overfull-hbox__CgQg7sd__agent"
+}

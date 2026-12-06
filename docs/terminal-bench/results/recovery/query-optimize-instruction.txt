@@ -1,0 +1,29 @@
+# query-optimize instruction normalization evidence
+
+original: ${HARBOR_CACHE}/tasks/packages/terminal-bench/query-optimize/169496ea6843cb403b0860132675baf7aa0df0ac8b86221068e27d86395260f4/instruction.md
+normalized: recovery_tasks/query-optimize/instruction.md
+
+## sizes
+ 584 ${HARBOR_CACHE}/tasks/packages/terminal-bench/query-optimize/169496ea6843cb403b0860132675baf7aa0df0ac8b86221068e27d86395260f4/instruction.md
+ 582 recovery_tasks/query-optimize/instruction.md
+1166 total
+
+## sha256
+473e12d320d2732f679fb631c2a4dab4a01deea6775686718ae0c417b8a39447  ${HARBOR_CACHE}/tasks/packages/terminal-bench/query-optimize/169496ea6843cb403b0860132675baf7aa0df0ac8b86221068e27d86395260f4/instruction.md
+805bd06321825e9d0ef3aaf4ae526a75312ce9d9b9ed796c6aa7e894c3e7c895  recovery_tasks/query-optimize/instruction.md
+
+## unified diff (only leading/trailing whitespace changed)
+--- ${HARBOR_CACHE}/tasks/packages/terminal-bench/query-optimize/169496ea6843cb403b0860132675baf7aa0df0ac8b86221068e27d86395260f4/instruction.md	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/query-optimize/instruction.md	2026-12-05 23:55:32.085290704 +0800
+@@ -1,4 +1,3 @@
+-
+ You are given the Open English Wordnet (OEWN) database in SQLite format, located at /app/oewn.sqlite.
+ 
+ I implemented a sql query but it is not optimized. I have saved it in /app/my-sql-query.sql. Please make the query as efficient as possible while ensuring that the same output is produced.
+@@ -6,4 +5,4 @@
+ 
+   Do not modify the database file in any way. Please save your solution in the file /app/sol.sql. This file must contain no comments, just one single sql query terminated by a semicolon.
+ 
+-  Finally, please use sqlite syntax! Your code will not execute in sqlite if you use other dialects.
++  Finally, please use sqlite syntax! Your code will not execute in sqlite if you use other dialects.
+\ No newline at end of file

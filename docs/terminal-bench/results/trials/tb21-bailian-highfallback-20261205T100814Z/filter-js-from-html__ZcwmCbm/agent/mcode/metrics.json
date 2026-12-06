@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/filter-js-from-html",
+  "run_id": "4f3ddf21-2ab9-4dd6-bed3-2a5ac72dca75",
+  "session_id": "054af5a4-235a-4580-b87e-e63dcb395e6c",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 1799895.803,
+  "model_attempts": 97,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 145677,
+    "cache_read_tokens": 7102208,
+    "input_tokens_total": 7247885,
+    "completion_tokens": 72125,
+    "total_tokens": 7320010,
+    "requests": 97,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 145677,
+    "cache_read_tokens": 7102208,
+    "input_tokens_total": 7247885,
+    "completion_tokens": 72125,
+    "total_tokens": 7320010,
+    "requests": 97,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": 1,
+  "usage_complete": false,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 107,
+    "tool_statuses": {
+      "success": 100,
+      "error": 6,
+      "invalid": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/4f3ddf21-2ab9-4dd6-bed3-2a5ac72dca75.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "266a3ef8-68b7-4b46-9736-7fbfeb263228",
+  "harbor_agent_session_id": "filter-js-from-html__ZcwmCbm__agent"
+}

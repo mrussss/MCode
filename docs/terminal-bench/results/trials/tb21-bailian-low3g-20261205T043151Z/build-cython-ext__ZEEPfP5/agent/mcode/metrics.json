@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/build-cython-ext",
+  "run_id": "12be3779-2ccf-4316-9cd7-75de632d0065",
+  "session_id": "9c28d4dc-388c-44a6-9fc1-beca4e73f8e0",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 416162.713,
+  "model_attempts": 80,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 67621,
+    "cache_read_tokens": 2647936,
+    "input_tokens_total": 2715557,
+    "completion_tokens": 25412,
+    "total_tokens": 2740969,
+    "requests": 80,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 67621,
+    "cache_read_tokens": 2647936,
+    "input_tokens_total": 2715557,
+    "completion_tokens": 25412,
+    "total_tokens": 2740969,
+    "requests": 80,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 96,
+    "tool_statuses": {
+      "success": 93,
+      "error": 3
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/12be3779-2ccf-4316-9cd7-75de632d0065.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "223f1908-0412-47f0-a21e-fca2d58bf0be",
+  "harbor_agent_session_id": "build-cython-ext__ZEEPfP5__agent"
+}

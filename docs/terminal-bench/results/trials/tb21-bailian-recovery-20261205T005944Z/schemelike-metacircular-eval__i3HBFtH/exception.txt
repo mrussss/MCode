@@ -1,0 +1,35 @@
+Traceback (most recent call last):
+  File "${XDG_DATA_HOME}/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/asyncio/tasks.py", line 495, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "repo:python/src/mcode/evaluation/terminal_bench/agent.py", line 130, in run
+    run = await asyncio.shield(running)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+asyncio.exceptions.CancelledError
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "repo:python/.venv/lib/python3.15/site-packages/harbor/trial/trial.py", line 784, in _run_agent_phase
+    await asyncio.wait_for(
+    ...<6 lines>...
+    )
+  File "${XDG_DATA_HOME}/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/asyncio/tasks.py", line 494, in wait_for
+    async with timeouts.timeout(timeout):
+               ~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "${XDG_DATA_HOME}/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/asyncio/timeouts.py", line 115, in __aexit__
+    raise TimeoutError from exc_val
+TimeoutError
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "repo:python/.venv/lib/python3.15/site-packages/harbor/trial/single_step.py", line 77, in _run_agent
+    await self._run_agent_phase(
+    ...<5 lines>...
+    )
+  File "repo:python/.venv/lib/python3.15/site-packages/harbor/trial/trial.py", line 793, in _run_agent_phase
+    raise AgentTimeoutError(
+        f"Agent execution timed out after {timeout_sec} seconds"
+    ) from exc
+harbor.trial.errors.AgentTimeoutError: Agent execution timed out after 2400.0 seconds

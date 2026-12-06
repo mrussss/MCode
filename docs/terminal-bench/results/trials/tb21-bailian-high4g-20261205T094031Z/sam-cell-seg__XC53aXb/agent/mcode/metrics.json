@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/sam-cell-seg",
+  "run_id": "048ffca1-654a-4e49-89f0-7ad7c34575fb",
+  "session_id": "4f339c80-3123-44e4-ae84-e6a7951fb51b",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "failed",
+  "run_error_code": "ProviderError",
+  "stop_reason": "error",
+  "duration_ms": 892756.45,
+  "model_attempts": 55,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 78993,
+    "cache_read_tokens": 1940352,
+    "input_tokens_total": 2019345,
+    "completion_tokens": 51393,
+    "total_tokens": 2070738,
+    "requests": 55,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 78993,
+    "cache_read_tokens": 1940352,
+    "input_tokens_total": 2019345,
+    "completion_tokens": 51393,
+    "total_tokens": 2070738,
+    "requests": 55,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": 1,
+  "usage_complete": false,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 59,
+    "tool_statuses": {
+      "success": 51,
+      "error": 7,
+      "invalid": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 1,
+    "retryable": 0,
+    "non_retryable": 1,
+    "unknown_retryability": 0,
+    "by_error_type": {
+      "ReadError": 1
+    },
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 1,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/048ffca1-654a-4e49-89f0-7ad7c34575fb.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "a0ab89ab-b5d8-411c-bc23-86e8ccea3059",
+  "harbor_agent_session_id": "sam-cell-seg__XC53aXb__agent"
+}

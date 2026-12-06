@@ -1,0 +1,110 @@
+{
+    "schema_version": 1,
+    "id": "16b174c1-9337-4653-8ece-208d233ffba9",
+    "started_at": "2026-12-05T12:32:04.474812",
+    "updated_at": "2026-12-05T16:23:49.040569",
+    "finished_at": "2026-12-05T16:23:49.040569",
+    "n_total_trials": 54,
+    "stats": {
+        "n_completed_trials": 54,
+        "n_errored_trials": 10,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "mcode__deepseek-flash__terminal-bench/terminal-bench-2-1": {
+                "n_trials": 52,
+                "n_errors": 10,
+                "metrics": [
+                    {
+                        "mean": 0.8461538461538461
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "build-pov-ray__BWVhRKv",
+                            "cobol-modernization__VYfAVv2",
+                            "vulnerable-secret__fD3bKQi",
+                            "extract-elf__xwLuxUA",
+                            "nginx-request-logging__3fMYd5h",
+                            "build-cython-ext__ZEEPfP5",
+                            "fix-ocaml-gc__F5VSaiL",
+                            "video-processing__WEFmyzU",
+                            "sanitize-git-repo__F9XWoKb",
+                            "hf-model-inference__wc3DgUn",
+                            "reshard-c4-data__bRoAC3e",
+                            "feal-differential-cryptanalysis__htNggGb",
+                            "make-mips-interpreter__68fUtMa",
+                            "password-recovery__YSjzhi4",
+                            "sqlite-db-truncate__JA9sKPY",
+                            "cancel-async-tasks__mcyTSQn",
+                            "polyglot-c-py__GxBfUoV",
+                            "db-wal-recovery__kWegpzJ",
+                            "large-scale-text-editing__VoYLh36",
+                            "break-filter-js-from-html__QYCEnWn",
+                            "count-dataset-tokens__QEAfKZR",
+                            "path-tracing-reverse__5M4J3cB",
+                            "chess-best-move__XF4he7s",
+                            "prove-plus-comm__dk8pHta",
+                            "git-multibranch__yuQ8EYf",
+                            "multi-source-data-merger__GQV3yc8",
+                            "sqlite-with-gcov__NgjqZxg",
+                            "polyglot-rust-c__eVnYPbx",
+                            "feal-linear-cryptanalysis__8z7nrff",
+                            "sparql-university__VQNd4q2",
+                            "custom-memory-heap-crash__ZoNPZnC",
+                            "code-from-image__qVCEfLF",
+                            "fix-git__TuY4bKF",
+                            "winning-avg-corewars__Gy3fr3u",
+                            "modernize-scientific-stack__7ATb9pE",
+                            "git-leak-recovery__iGCP43H",
+                            "distribution-search__GyswajD",
+                            "build-pmars__KgWywGj",
+                            "mailman__uFLT2kG",
+                            "headless-terminal__dG2WNnk",
+                            "bn-fit-modify__q9qC3Kh",
+                            "constraints-scheduling__SkbxayB",
+                            "tune-mjcf__CVEvqMZ",
+                            "fix-code-vulnerability__sZTYRdq"
+                        ],
+                        "0.0": [
+                            "adaptive-rejection-sampler__V7MGDwu",
+                            "make-doom-for-mips__3f7xYEt",
+                            "configure-git-webserver__5aca4b8",
+                            "gcode-to-text__gZqPdzi",
+                            "raman-fitting__NAK3rnu",
+                            "query-optimize__aRgRywB",
+                            "largest-eigenval__33f2Gk9",
+                            "extract-moves-from-video__zGPoNx3"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "AgentTimeoutError": [
+                        "cobol-modernization__VYfAVv2",
+                        "adaptive-rejection-sampler__V7MGDwu",
+                        "make-doom-for-mips__3f7xYEt",
+                        "configure-git-webserver__5aca4b8",
+                        "gcode-to-text__gZqPdzi",
+                        "largest-eigenval__33f2Gk9",
+                        "extract-moves-from-video__zGPoNx3"
+                    ],
+                    "VerifierTimeoutError": [
+                        "mteb-retrieve__oEbHvwH",
+                        "pytorch-model-cli__bRfQ5gS"
+                    ],
+                    "ValueError": [
+                        "query-optimize__aRgRywB"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 97374182,
+        "n_cache_tokens": 94839936,
+        "n_output_tokens": 1327444,
+        "cost_usd": null
+    }
+}

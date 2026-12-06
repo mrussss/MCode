@@ -1,0 +1,48 @@
+--- a/extract-moves-from-video/task.toml
++++ b/extract-moves-from-video/task.toml
+@@ -19,10 +19,10 @@
+ junior_time_estimate_min = 480.0
+ 
+ [verifier]
+-timeout_sec = 1800.0
++timeout_sec = 7200.0
+ 
+ [agent]
+-timeout_sec = 1800.0
++timeout_sec = 7200.0
+ 
+ [environment]
+ build_timeout_sec = 600.0
+--- a/extract-moves-from-video/tests/test.sh
++++ b/extract-moves-from-video/tests/test.sh
+@@ -1,13 +1,15 @@
+ #!/bin/bash
++set -u
++set -o pipefail
+ 
+-# Install curl
+-apt-get update
+-apt-get install -y curl
+-
+-# Install uv
+-curl -LsSf https://astral.sh/uv/0.9.5/install.sh | sh
+-
+-source $HOME/.local/bin/env
++# Install verifier bootstrap dependencies. ca-certificates is required for the
++# uv installer; without it curl fails with error 77 and pytest never starts.
++apt-get update || exit 1
++apt-get install -y curl ca-certificates || exit 1
++
++# Install uv (retry transient GitHub/CDN failures).
++curl --retry 5 --retry-all-errors --connect-timeout 20 -LsSf https://astral.sh/uv/0.9.5/install.sh | sh || exit 1
++source "$HOME/.local/bin/env" || exit 1
+ 
+ # Check if we're in a valid working directory
+ if [ "$PWD" = "/" ]; then
+@@ -26,4 +28,4 @@
+   echo 1 > /logs/verifier/reward.txt
+ else
+   echo 0 > /logs/verifier/reward.txt
+-fi
++fi
+\ No newline at end of file

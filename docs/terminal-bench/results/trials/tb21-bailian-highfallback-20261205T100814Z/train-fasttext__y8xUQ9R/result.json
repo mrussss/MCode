@@ -1,0 +1,139 @@
+{
+    "schema_version": 1,
+    "id": "3bb89cf5-31bb-4580-a260-f9ff480669d0",
+    "task_name": "terminal-bench/train-fasttext",
+    "trial_name": "train-fasttext__y8xUQ9R",
+    "trial_uri": "file://trials/tb21-bailian-highfallback-20261205T100814Z/train-fasttext__y8xUQ9R",
+    "task_id": {
+        "org": "terminal-bench",
+        "name": "train-fasttext",
+        "ref": "sha256:460fc0818971ec83545a76805267b65459128fad52e68c26a199a0d74022badb"
+    },
+    "source": "terminal-bench/terminal-bench-2-1",
+    "task_checksum": "f521c0d2f312c54d2ba22574c94cfe2e646969cc744974ab9faf68aead2bc1b2",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "terminal-bench/train-fasttext",
+            "ref": "sha256:460fc0818971ec83545a76805267b65459128fad52e68c26a199a0d74022badb",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "terminal-bench/terminal-bench-2-1"
+        },
+        "trial_name": "train-fasttext__y8xUQ9R",
+        "trials_dir": "trials/tb21-bailian-highfallback-20261205T100814Z",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "mcode.evaluation.terminal_bench.agent:MCodeHarborAgent",
+            "model_name": "deepseek/deepseek-flash",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "ba64aeb2-e37c-4b2c-8d1c-e505e4617a11",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "mcode",
+        "version": "0.1.0",
+        "model_info": {
+            "name": "deepseek-flash",
+            "provider": "deepseek"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 3928899,
+        "n_cache_tokens": 3851776,
+        "n_output_tokens": 47605,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": {
+        "exception_type": "AgentTimeoutError",
+        "exception_message": "Agent execution timed out after 3600.0 seconds",
+        "exception_traceback": "Traceback (most recent call last):\n  File \"${XDG_DATA_HOME}/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/asyncio/tasks.py\", line 495, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"repo:python/src/mcode/evaluation/terminal_bench/agent.py\", line 130, in run\n    run = await asyncio.shield(running)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nasyncio.exceptions.CancelledError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"repo:python/.venv/lib/python3.15/site-packages/harbor/trial/trial.py\", line 784, in _run_agent_phase\n    await asyncio.wait_for(\n    ...<6 lines>...\n    )\n  File \"${XDG_DATA_HOME}/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/asyncio/tasks.py\", line 494, in wait_for\n    async with timeouts.timeout(timeout):\n               ~~~~~~~~~~~~~~~~^^^^^^^^^\n  File \"${XDG_DATA_HOME}/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/asyncio/timeouts.py\", line 115, in __aexit__\n    raise TimeoutError from exc_val\nTimeoutError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"repo:python/.venv/lib/python3.15/site-packages/harbor/trial/single_step.py\", line 77, in _run_agent\n    await self._run_agent_phase(\n    ...<5 lines>...\n    )\n  File \"repo:python/.venv/lib/python3.15/site-packages/harbor/trial/trial.py\", line 793, in _run_agent_phase\n    raise AgentTimeoutError(\n        f\"Agent execution timed out after {timeout_sec} seconds\"\n    ) from exc\nharbor.trial.errors.AgentTimeoutError: Agent execution timed out after 3600.0 seconds\n",
+        "occurred_at": "2026-12-05T12:30:57.623107Z",
+        "policy": {
+            "should_retry": false,
+            "should_grade": true,
+            "has_valid_reward": true
+        }
+    },
+    "started_at": "2026-12-05T11:30:37.108382Z",
+    "finished_at": "2026-12-05T12:51:30.734960Z",
+    "environment_setup": {
+        "started_at": "2026-12-05T11:30:37.121930Z",
+        "finished_at": "2026-12-05T11:30:38.599988Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-05T11:30:38.600011Z",
+        "finished_at": "2026-12-05T11:30:38.600038Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-05T11:30:38.600081Z",
+        "finished_at": "2026-12-05T12:30:57.616878Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-05T12:30:57.937197Z",
+        "finished_at": "2026-12-05T12:51:25.269975Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

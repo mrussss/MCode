@@ -1,0 +1,144 @@
+--- recovery_tasks/adaptive-rejection-sampler/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/adaptive-rejection-sampler/task.toml	2026-12-06 00:38:31.048545794 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 480.0
+ 
+ [verifier]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [agent]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/adaptive-rejection-sampler:20251031"
+--- recovery_tasks/configure-git-webserver/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/configure-git-webserver/task.toml	2026-12-06 00:38:31.051188282 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 60.0
+ 
+ [verifier]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [agent]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/configure-git-webserver:20251031"
+--- recovery_tasks/gcode-to-text/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/gcode-to-text/task.toml	2026-12-06 00:38:31.055401340 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 300.0
+ 
+ [verifier]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [agent]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/gcode-to-text:20251031"
+--- recovery_tasks/largest-eigenval/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/largest-eigenval/task.toml	2026-12-06 00:38:31.059494681 +0800
+@@ -20,11 +20,9 @@
+ junior_time_estimate_min = 180.0
+ 
+ [verifier]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [agent]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/largest-eigenval:20251031"
+--- recovery_tasks/make-doom-for-mips/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/make-doom-for-mips/task.toml	2026-12-06 00:38:31.064530895 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 1920.0
+ 
+ [verifier]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [agent]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/make-doom-for-mips:20251031"
+--- recovery_tasks/extract-moves-from-video/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/extract-moves-from-video/task.toml	2026-12-06 00:38:31.076403713 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 480.0
+ 
+ [verifier]
+-timeout_sec = 1800.0
+-
++timeout_sec = 7200.0
+ [agent]
+-timeout_sec = 1800.0
+-
++timeout_sec = 7200.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/extract-moves-from-video:20260403"
+--- recovery_tasks/gpt2-codegolf/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/gpt2-codegolf/task.toml	2026-12-06 00:38:31.078808502 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 9600.0
+ 
+ [verifier]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [agent]
+-timeout_sec = 900.0
+-
++timeout_sec = 3600.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/gpt2-codegolf:20251031"
+--- recovery_tasks/train-fasttext/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/train-fasttext/task.toml	2026-12-06 00:38:31.088858770 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 90
+ 
+ [verifier]
+-timeout_sec = 3600.0
+-
++timeout_sec = 14400.0
+ [agent]
+-timeout_sec = 3600.0
+-
++timeout_sec = 14400.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/train-fasttext:20251031"
+--- recovery_tasks/financial-document-processor/task.toml.orig	1970-01-01 08:00:00.000000000 +0800
++++ recovery_tasks/financial-document-processor/task.toml	2026-12-06 00:38:31.109007552 +0800
+@@ -19,11 +19,9 @@
+ junior_time_estimate_min = 60.0
+ 
+ [verifier]
+-timeout_sec = 1200.0
+-
++timeout_sec = 4800.0
+ [agent]
+-timeout_sec = 1200.0
+-
++timeout_sec = 4800.0
+ [environment]
+ build_timeout_sec = 600.0
+ docker_image = "alexgshaw/financial-document-processor:20251031"

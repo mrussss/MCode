@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/caffe-cifar-10",
+  "run_id": "fd4223ab-41dc-4393-82a0-4249efe6b561",
+  "session_id": "7035e8b6-aeed-48c7-b95c-f29fe718b109",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 2117640.845,
+  "model_attempts": 71,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 63209,
+    "cache_read_tokens": 2092800,
+    "input_tokens_total": 2156009,
+    "completion_tokens": 33681,
+    "total_tokens": 2189690,
+    "requests": 71,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 63209,
+    "cache_read_tokens": 2092800,
+    "input_tokens_total": 2156009,
+    "completion_tokens": 33681,
+    "total_tokens": 2189690,
+    "requests": 71,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 77,
+    "tool_statuses": {
+      "success": 72,
+      "timed_out": 1,
+      "error": 3,
+      "invalid": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/fd4223ab-41dc-4393-82a0-4249efe6b561.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "4e98770b-444f-480a-ba86-b5adf317b30b",
+  "harbor_agent_session_id": "caffe-cifar-10__b4YromU__agent"
+}

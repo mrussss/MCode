@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/chess-best-move",
+  "run_id": "54014630-5a0c-4eec-b21d-a4f25e76a083",
+  "session_id": "d2ff672c-8fa7-4e1f-88f4-d5363198c8e1",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 549545.451,
+  "model_attempts": 59,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 57783,
+    "cache_read_tokens": 1523584,
+    "input_tokens_total": 1581367,
+    "completion_tokens": 29006,
+    "total_tokens": 1610373,
+    "requests": 59,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 57783,
+    "cache_read_tokens": 1523584,
+    "input_tokens_total": 1581367,
+    "completion_tokens": 29006,
+    "total_tokens": 1610373,
+    "requests": 59,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 59,
+    "tool_statuses": {
+      "success": 55,
+      "error": 3,
+      "timed_out": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/54014630-5a0c-4eec-b21d-a4f25e76a083.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "c466b7c2-f697-40ec-8819-f194a5a99c9c",
+  "harbor_agent_session_id": "chess-best-move__XF4he7s__agent"
+}

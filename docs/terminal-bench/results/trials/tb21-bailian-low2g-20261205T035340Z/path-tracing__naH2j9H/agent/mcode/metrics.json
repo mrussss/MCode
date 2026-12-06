@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/path-tracing",
+  "run_id": "57a9c4c5-7ec0-4619-a508-441ea9377e82",
+  "session_id": "b8721d42-2cdc-414e-8740-88aae8d7708c",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 125153.65,
+  "model_attempts": 26,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 64715,
+    "cache_read_tokens": 859648,
+    "input_tokens_total": 924363,
+    "completion_tokens": 24133,
+    "total_tokens": 948496,
+    "requests": 26,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 64715,
+    "cache_read_tokens": 859648,
+    "input_tokens_total": 924363,
+    "completion_tokens": 24133,
+    "total_tokens": 948496,
+    "requests": 26,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 29,
+    "tool_statuses": {
+      "error": 2,
+      "success": 27
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/57a9c4c5-7ec0-4619-a508-441ea9377e82.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "6b6ec65b-31bc-4751-bfdf-f4ad56602279",
+  "harbor_agent_session_id": "path-tracing__naH2j9H__agent"
+}

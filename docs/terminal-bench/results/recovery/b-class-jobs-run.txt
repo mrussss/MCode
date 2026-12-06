@@ -1,0 +1,5 @@
+END E-fix retries tb21-e-fix-20261205T193706Z exit=0 elapsed=525s stats={'total': None, 'completed': 2, 'running': 0, 'pending': 0, 'errored': 0} terminal=True
+END tb21-b-b-low-20261205T194617Z exit=0 elapsed=6503s stats={'total': None, 'completed': 6, 'running': 0, 'pending': 0, 'errored': 0} terminal=True dir=trials/tb21-b-b-low-20261205T194617Z
+END tb21-b-b-gpt2-20261205T214031Z exit=0 elapsed=1797s stats={'total': None, 'completed': 1, 'running': 0, 'pending': 0, 'errored': 0} terminal=True dir=trials/tb21-b-b-gpt2-20261205T214031Z
+END tb21-b-b-train-20261205T221220Z exit=0 elapsed=11293s stats={'total': None, 'completed': 1, 'running': 0, 'pending': 0, 'errored': 0} terminal=True dir=trials/tb21-b-b-train-20261205T221220Z
+END tb21-b-b-financial-20261206T013226Z exit=0 elapsed=1268s stats={'total': None, 'completed': 1, 'running': 0, 'pending': 0, 'errored': 0} terminal=True dir=trials/tb21-b-b-financial-20261206T013226Z

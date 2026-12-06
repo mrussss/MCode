@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/regex-log",
+  "run_id": "ebfe753b-a6a4-4bcd-a9a3-0116a0aa9f04",
+  "session_id": "3a8347b8-dcdd-471c-887a-8cf8f3ad4763",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 356858.879,
+  "model_attempts": 25,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 37384,
+    "cache_read_tokens": 491520,
+    "input_tokens_total": 528904,
+    "completion_tokens": 33503,
+    "total_tokens": 562407,
+    "requests": 25,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 37384,
+    "cache_read_tokens": 491520,
+    "input_tokens_total": 528904,
+    "completion_tokens": 33503,
+    "total_tokens": 562407,
+    "requests": 25,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 27,
+    "tool_statuses": {
+      "success": 26,
+      "error": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/ebfe753b-a6a4-4bcd-a9a3-0116a0aa9f04.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "63c640a8-eba3-4bba-a327-c78f5a09012d",
+  "harbor_agent_session_id": "regex-log__MKwjaxL__agent"
+}

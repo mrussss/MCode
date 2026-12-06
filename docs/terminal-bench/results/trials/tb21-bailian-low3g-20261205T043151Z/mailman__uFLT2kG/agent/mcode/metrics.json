@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/mailman",
+  "run_id": "e144a2f1-416e-4e95-8a78-7bb9bdf5c61f",
+  "session_id": "24d676bc-8848-4743-8683-c7acdc4386cf",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 509974.239,
+  "model_attempts": 72,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 116138,
+    "cache_read_tokens": 4803200,
+    "input_tokens_total": 4919338,
+    "completion_tokens": 40818,
+    "total_tokens": 4960156,
+    "requests": 72,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 116138,
+    "cache_read_tokens": 4803200,
+    "input_tokens_total": 4919338,
+    "completion_tokens": 40818,
+    "total_tokens": 4960156,
+    "requests": 72,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 92,
+    "tool_statuses": {
+      "success": 86,
+      "error": 6
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/e144a2f1-416e-4e95-8a78-7bb9bdf5c61f.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "17845707-d32b-43b1-bda4-90bd32736d6f",
+  "harbor_agent_session_id": "mailman__uFLT2kG__agent"
+}

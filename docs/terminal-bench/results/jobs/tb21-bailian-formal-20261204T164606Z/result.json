@@ -1,0 +1,55 @@
+{
+    "schema_version": 1,
+    "id": "5b82fc75-ad06-4fd3-acb0-3359bedbf3a1",
+    "started_at": "2026-12-05T00:46:14.155895",
+    "updated_at": "2026-12-04T17:28:26.628302Z",
+    "finished_at": null,
+    "n_total_trials": 89,
+    "stats": {
+        "n_completed_trials": 8,
+        "n_errored_trials": 7,
+        "n_running_trials": 1,
+        "n_pending_trials": 80,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "mcode__deepseek-flash__terminal-bench/terminal-bench-2-1": {
+                "n_trials": 2,
+                "n_errors": 7,
+                "metrics": [
+                    {
+                        "mean": 0.5
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "write-compressor__QEfbuJq"
+                        ],
+                        "0.0": [
+                            "torch-tensor-parallelism__wvbmwzZ"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "AgentTimeoutError": [
+                        "torch-tensor-parallelism__wvbmwzZ"
+                    ],
+                    "RuntimeError": [
+                        "schemelike-metacircular-eval__z9UMFZ9",
+                        "kv-store-grpc__ZhfhduQ",
+                        "pypi-server__fkR8NnV",
+                        "dna-assembly__n9W2wf7",
+                        "torch-pipeline-parallelism__aMm69eC",
+                        "qemu-alpine-ssh__FhAskws"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 1356195,
+        "n_cache_tokens": 1285248,
+        "n_output_tokens": 50989,
+        "cost_usd": null
+    }
+}

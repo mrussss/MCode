@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/financial-document-processor",
+  "run_id": "840e3b9e-15d9-4a96-bc59-f651c7b17d69",
+  "session_id": "93da63be-5d7b-433b-848e-987e4293b04b",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 1200004.282,
+  "model_attempts": 21,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 13710,
+    "cache_read_tokens": 171264,
+    "input_tokens_total": 184974,
+    "completion_tokens": 3549,
+    "total_tokens": 188523,
+    "requests": 21,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 13710,
+    "cache_read_tokens": 171264,
+    "input_tokens_total": 184974,
+    "completion_tokens": 3549,
+    "total_tokens": 188523,
+    "requests": 21,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 27,
+    "tool_statuses": {
+      "success": 13,
+      "error": 13,
+      "cancelled": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/840e3b9e-15d9-4a96-bc59-f651c7b17d69.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "575aab5c-ed0c-403c-b0fb-df26c8db122b",
+  "harbor_agent_session_id": "financial-document-processor__UkfX9PF__agent"
+}

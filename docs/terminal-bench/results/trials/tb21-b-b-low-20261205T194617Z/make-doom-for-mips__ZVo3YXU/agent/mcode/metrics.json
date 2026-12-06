@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/make-doom-for-mips",
+  "run_id": "1697a04f-4c4f-47be-b97d-256354869fdf",
+  "session_id": "b70ee54e-53a4-45f8-9046-05d734760dce",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 1216797.205,
+  "model_attempts": 115,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 203153,
+    "cache_read_tokens": 14067584,
+    "input_tokens_total": 14270737,
+    "completion_tokens": 85505,
+    "total_tokens": 14356242,
+    "requests": 115,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 203153,
+    "cache_read_tokens": 14067584,
+    "input_tokens_total": 14270737,
+    "completion_tokens": 85505,
+    "total_tokens": 14356242,
+    "requests": 115,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 150,
+    "tool_statuses": {
+      "success": 146,
+      "error": 4
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/1697a04f-4c4f-47be-b97d-256354869fdf.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "ee1a80de-0807-4ae8-a328-f475506af4a7",
+  "harbor_agent_session_id": "make-doom-for-mips__ZVo3YXU__agent"
+}

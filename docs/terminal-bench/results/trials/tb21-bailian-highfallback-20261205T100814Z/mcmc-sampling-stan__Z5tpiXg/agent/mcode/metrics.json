@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/mcmc-sampling-stan",
+  "run_id": "85002b57-015a-4bfa-8524-c42475c4531d",
+  "session_id": "81b27564-75a0-423e-a7e4-df9411868ed8",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 1448991.881,
+  "model_attempts": 49,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 40637,
+    "cache_read_tokens": 1015808,
+    "input_tokens_total": 1056445,
+    "completion_tokens": 24607,
+    "total_tokens": 1081052,
+    "requests": 49,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 40637,
+    "cache_read_tokens": 1015808,
+    "input_tokens_total": 1056445,
+    "completion_tokens": 24607,
+    "total_tokens": 1081052,
+    "requests": 49,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 56,
+    "tool_statuses": {
+      "success": 52,
+      "error": 4
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/85002b57-015a-4bfa-8524-c42475c4531d.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "6adc04df-766f-47f6-9338-b23cca40560f",
+  "harbor_agent_session_id": "mcmc-sampling-stan__Z5tpiXg__agent"
+}

@@ -1,0 +1,11 @@
+--- repo:python/src/mcode/evaluation/terminal_bench/task_scope.json	2026-12-04 22:54:28.093320943 +0800
++++ recovery_runtime/mcode/evaluation/terminal_bench/task_scope.json	2026-12-05 23:58:43.904674500 +0800
+@@ -69,7 +69,7 @@
+   "pytorch-model-recovery": {"ref": "sha256:2e628841cff93290919172398e573e794f34c95d9382b7425adde4364022decc", "image": "alexgshaw/pytorch-model-recovery:20260430", "instruction_sha256": "2bef07dc28be3ab2c35ae389584034c2e4dde92c2c31b3eb6bd829628c8c3f4a"},
+   "qemu-alpine-ssh": {"ref": "sha256:60b7050b0e0aa51641208cf65766743d340e59575db2c4d2f8628240846c2a28", "image": "alexgshaw/qemu-alpine-ssh:20251031", "instruction_sha256": "8348c60490cb90bc690cba259dfe98996da4c3294c6d42bba1119b00c64de4de"},
+   "qemu-startup": {"ref": "sha256:8e58263747da7dc688ad470688fb72825c4ba2c1c40443fa0f52963645bbd999", "image": "alexgshaw/qemu-startup:20251031", "instruction_sha256": "7917cf2746328057b85d399c794bbf8bf328b2bd90502eaa3287170e25e6267b"},
+-  "query-optimize": {"ref": "sha256:169496ea6843cb403b0860132675baf7aa0df0ac8b86221068e27d86395260f4", "image": "alexgshaw/query-optimize:20251031", "instruction_sha256": "473e12d320d2732f679fb631c2a4dab4a01deea6775686718ae0c417b8a39447"},
++  "query-optimize": {"ref": "sha256:169496ea6843cb403b0860132675baf7aa0df0ac8b86221068e27d86395260f4", "image": "alexgshaw/query-optimize:20251031", "instruction_sha256": "805bd06321825e9d0ef3aaf4ae526a75312ce9d9b9ed796c6aa7e894c3e7c895"},
+   "raman-fitting": {"ref": "sha256:97ca4025332b20739da553cab0658f2ead925d1b5b3b9b7664dc9eb5e7fbeab7", "image": "alexgshaw/raman-fitting:20251031", "instruction_sha256": "1fa59a89d88daf6a4b2d422955f53779b461880b527f40d79c71b16e0ee52433"},
+   "regex-chess": {"ref": "sha256:e763e0ac1c9759081af0a4a82ba51b8cf9ae5485a93de3bbe42d7d344597bd78", "image": "alexgshaw/regex-chess:20251031", "instruction_sha256": "a6ed3fcc54fc92d71a84af921942422d299ca89b410dcd92cd05a53d0d06436c"},
+   "regex-log": {"ref": "sha256:802c16cfd132e6c457529cb864be5a757c1b23b6cadc57f2d01983cb0110292a", "image": "alexgshaw/regex-log:20251031", "instruction_sha256": "4f7ac05e70cf9220ea0f1e5a052c5f908cd0fa884e847d80b0bd51bae2e96f9c"},

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/gcode-to-text",
+  "run_id": "1ec7f96e-83d3-4cf3-8286-a9cf026a3a06",
+  "session_id": "b39d9cd5-9a54-44ad-9040-0f2202f95d1b",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 899840.651,
+  "model_attempts": 90,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 202296,
+    "cache_read_tokens": 8642048,
+    "input_tokens_total": 8844344,
+    "completion_tokens": 118528,
+    "total_tokens": 8962872,
+    "requests": 90,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 202296,
+    "cache_read_tokens": 8642048,
+    "input_tokens_total": 8844344,
+    "completion_tokens": 118528,
+    "total_tokens": 8962872,
+    "requests": 90,
+    "retries": 0,
+    "usage_missing_attempts": 1,
+    "usage_complete": false
+  },
+  "usage_missing_attempts": 1,
+  "usage_complete": false,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 94,
+    "tool_statuses": {
+      "success": 92,
+      "error": 2
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/1ec7f96e-83d3-4cf3-8286-a9cf026a3a06.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "49f48768-9eb0-414a-a0d5-8e7bb8bc9575",
+  "harbor_agent_session_id": "gcode-to-text__gZqPdzi__agent"
+}

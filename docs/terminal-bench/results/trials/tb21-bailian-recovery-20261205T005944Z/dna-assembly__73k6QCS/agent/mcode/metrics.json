@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/dna-assembly",
+  "run_id": "ce11c68a-794f-425b-b774-38b47173ccf2",
+  "session_id": "8378212b-43c5-4b81-a91b-726da416f3db",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "completed",
+  "run_error_code": null,
+  "stop_reason": "completed",
+  "duration_ms": 857162.911,
+  "model_attempts": 52,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 188699,
+    "cache_read_tokens": 4057216,
+    "input_tokens_total": 4245915,
+    "completion_tokens": 136228,
+    "total_tokens": 4382143,
+    "requests": 52,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 188699,
+    "cache_read_tokens": 4057216,
+    "input_tokens_total": 4245915,
+    "completion_tokens": 136228,
+    "total_tokens": 4382143,
+    "requests": 52,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 51,
+    "tool_statuses": {
+      "success": 48,
+      "error": 3
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/ce11c68a-794f-425b-b774-38b47173ccf2.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": null,
+  "harbor_trial_id": "63309e8e-f24f-40dd-8f3b-30181065c0b8",
+  "harbor_agent_session_id": "dna-assembly__73k6QCS__agent"
+}

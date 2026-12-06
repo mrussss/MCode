@@ -1,0 +1,29 @@
+{
+  "attempted": {
+    "torch-tensor-parallelism": {
+      "first_job": "trials/tb21-recover-a-torch-tensor-20261205T172249Z",
+      "first_reward": 0.0,
+      "job": "trials/tb21-recoverfix-torch-tensor-parallelism-20261205T191602Z"
+    }
+  },
+  "completed": {
+    "torch-pipeline-parallelism": {
+      "job": "trials/tb21-recover-e-torch-pipeline-20261205T174212Z",
+      "reason": "already passed",
+      "reward": 1.0
+    },
+    "torch-tensor-parallelism": {
+      "first_job": "trials/tb21-recover-a-torch-tensor-20261205T172249Z",
+      "first_reward": 0.0,
+      "job": "trials/tb21-recoverfix-torch-tensor-parallelism-20261205T191602Z",
+      "reward": 1.0,
+      "stats": {
+        "completed": 1,
+        "errored": 0,
+        "pending": 0,
+        "running": 0,
+        "total": null
+      }
+    }
+  }
+}

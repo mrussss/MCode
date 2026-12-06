@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "benchmark": "terminal-bench-2.1",
+  "task_id": "terminal-bench/qemu-alpine-ssh",
+  "run_id": "c791af83-0a7d-4895-9bd2-dcc946f406db",
+  "session_id": "249378eb-d64c-4691-a0a9-8698907fc743",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "run_status": "cancelled",
+  "run_error_code": null,
+  "stop_reason": "cancelled",
+  "duration_ms": 900019.667,
+  "model_attempts": 72,
+  "main_agent_usage": {
+    "prompt_tokens_non_cached": 62389,
+    "cache_read_tokens": 2178176,
+    "input_tokens_total": 2240565,
+    "completion_tokens": 31288,
+    "total_tokens": 2271853,
+    "requests": 72,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "compaction_usage": {
+    "prompt_tokens_non_cached": null,
+    "cache_read_tokens": null,
+    "input_tokens_total": null,
+    "completion_tokens": null,
+    "total_tokens": null,
+    "requests": 0,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "total_usage": {
+    "prompt_tokens_non_cached": 62389,
+    "cache_read_tokens": 2178176,
+    "input_tokens_total": 2240565,
+    "completion_tokens": 31288,
+    "total_tokens": 2271853,
+    "requests": 72,
+    "retries": 0,
+    "usage_missing_attempts": 0,
+    "usage_complete": true
+  },
+  "usage_missing_attempts": 0,
+  "usage_complete": true,
+  "compaction_usage_included": true,
+  "tools": {
+    "tool_calls": 78,
+    "tool_statuses": {
+      "success": 68,
+      "error": 9,
+      "cancelled": 1
+    }
+  },
+  "retries": 0,
+  "provider_failures": {
+    "requests": 0,
+    "retryable": 0,
+    "non_retryable": 0,
+    "unknown_retryability": 0,
+    "by_error_type": {},
+    "by_provider_code": {},
+    "by_status_code": {},
+    "unknown_status_code": 0,
+    "excluded_failures": 0,
+    "complete": true
+  },
+  "compactions": 0,
+  "compaction_token_delta": 0,
+  "trace_complete": true,
+  "trace": {
+    "path": "traces/c791af83-0a7d-4895-9bd2-dcc946f406db.jsonl",
+    "complete": true
+  },
+  "api_cost": null,
+  "adapter_error": "CancelledError",
+  "harbor_trial_id": "a8ee8cb3-fa75-48b6-ba05-a6fff803e53e",
+  "harbor_agent_session_id": "qemu-alpine-ssh__82fbxSa__agent"
+}
