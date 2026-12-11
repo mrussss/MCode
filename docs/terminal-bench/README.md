@@ -29,6 +29,12 @@
 
 脚本从归档重新计算 89 道题、113 次运行的结果，并核对逐题判定、耗时、Usage 和费用。
 
+## 公开成本对标
+
+按运行次数摊分已知推理费用，MCode 的归档数据为 `10.12 USD ÷ 113 ≈ 0.0896 USD/trial`。2026-09-03 提交的 Codex + GPT-6 Astra（high）官方条目为 87.4%，其推理费用为 `773.50 USD ÷ 445 ≈ 1.7382 USD/trial`。两者相除约为 **1/19.4**。 [MCode 费用与 Usage](results/FINAL_REPORT.md#模型与工具用量) · [Harbor Hub 官方条目](https://hub.harborframework.com/orgs/terminal-bench/datasets/terminal-bench-2-1/6/leaderboards/main/entries/03ff7953-4955-4fc5-9ddd-911cab72d7f1)
+
+MCode 的分母包含恢复运行，且其中 10 次 Usage 不完整。两次评测使用各自的模型、价格和评分规则。另有按每题只计一次的费用口径 (7.06 USD ÷ 89)，见归档报告。 [逐题费用口径](results/FINAL_REPORT.md#每题只计一次费用)
+
 ## 重跑评测
 
 复现本次结果时，按归档记录使用受测提交、模型、任务配置和批次设置。[本次评测复现步骤](results/SCORING_AND_REPRODUCTION.md#重新发起评测)
