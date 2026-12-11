@@ -173,6 +173,8 @@ MCode 使用 DeepSeek V4.1 Flash（阿里云百炼北京路由）评测了 89 �
 
 ## 开发与验证
 
+完整离线测试需要系统安装 ripgrep（`rg`），以同时覆盖正则搜索和 Python 回退路径。
+
 ```bash
 (cd python && uv sync --locked --group eval)
 (cd python && uv run --no-sync ruff check src/mcode)

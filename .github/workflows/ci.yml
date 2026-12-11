@@ -26,6 +26,10 @@ jobs:
           version: "0.13.10"
           enable-cache: true
           cache-dependency-glob: python/uv.lock
+      - name: Install ripgrep for search contract tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ripgrep
       - run: uv sync --locked --group eval
       - run: uv run --no-sync ruff check src/mcode
       - run: uv run --no-sync ruff format --check src/mcode
