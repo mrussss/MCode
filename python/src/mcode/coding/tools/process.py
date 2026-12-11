@@ -45,13 +45,13 @@ class OutputCapture:
         remaining = self.max_bytes // 2 - len(self.head)
         self.head.extend(chunk[:remaining])
         self.tail.extend(chunk[remaining:])
-        del self.tail[:max(0, len(self.tail) - (self.max_bytes - self.max_bytes // 2))]
-        self.raw.extend(chunk[:max(0, self.log_bytes - len(self.raw))])
+        del self.tail[: max(0, len(self.tail) - (self.max_bytes - self.max_bytes // 2))]
+        self.raw.extend(chunk[: max(0, self.log_bytes - len(self.raw))])
         lines = (self._line + chunk).split(b"\n")
         self._line = lines.pop()[-192:]
         for line in lines:
             if match := _DIAGNOSTIC.search(line):
-                excerpt = line[max(0, match.start() - 48):][:192]
+                excerpt = line[max(0, match.start() - 48) :][:192]
                 if len(self.diagnostics) < 3 or excerpt in self.diagnostics:
                     self.diagnostics[excerpt] = self.diagnostics.get(excerpt, 0) + 1
 
@@ -64,7 +64,8 @@ class OutputCapture:
             selected.setdefault(self._line, 1)
         excerpts = [
             f"{text} (×{count})" if count > 1 else text
-            for raw, count in selected.items() if (text := clean_output(raw)) and text not in head and text not in tail
+            for raw, count in selected.items()
+            if (text := clean_output(raw)) and text not in head and text not in tail
         ]
         notice = f"[output truncated: {self.omitted} bytes omitted]"
         if self.incomplete:
@@ -105,7 +106,8 @@ def _signal_group(pid: int, sig: signal.Signals | int) -> bool:
 
 
 async def _close(
-    process: asyncio.subprocess.Process, readers: tuple[asyncio.Task[None], ...],
+    process: asyncio.subprocess.Process,
+    readers: tuple[asyncio.Task[None], ...],
 ) -> None:
     if _signal_group(process.pid, signal.SIGTERM):
         loop = asyncio.get_running_loop()
@@ -138,7 +140,8 @@ async def _close(
 
 
 async def close_process(
-    process: asyncio.subprocess.Process, readers: tuple[asyncio.Task[None], ...] = (),
+    process: asyncio.subprocess.Process,
+    readers: tuple[asyncio.Task[None], ...] = (),
 ) -> None:
     cleanup = asyncio.create_task(_close(process, readers))
     try:
@@ -149,16 +152,25 @@ async def close_process(
 
 
 async def start_process(
-    argv: list[str], cwd: str, token: CancellationToken,
+    argv: list[str],
+    cwd: str,
+    token: CancellationToken,
 ) -> asyncio.subprocess.Process:
     if os.name != "posix":
         raise OSError("Process groups require POSIX")
     if token.is_cancelled():
         raise RunCancelled(token.reason)
-    start = asyncio.create_task(asyncio.create_subprocess_exec(
-        *argv, cwd=cwd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE, start_new_session=True, limit=16 * 1024,
-    ))
+    start = asyncio.create_task(
+        asyncio.create_subprocess_exec(
+            *argv,
+            cwd=cwd,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
+            limit=16 * 1024,
+        )
+    )
     try:
         process = await asyncio.shield(start)
     except asyncio.CancelledError:
@@ -174,7 +186,9 @@ async def start_process(
 
 @asynccontextmanager
 async def foreground(
-    argv: list[str], cwd: str, context: ToolExecutionContext,
+    argv: list[str],
+    cwd: str,
+    context: ToolExecutionContext,
 ) -> AsyncIterator[asyncio.subprocess.Process]:
     process = await start_process(argv, cwd, context.cancellation_token)
     try:

@@ -8,7 +8,10 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from .errors import (
-    SessionCorruptionError, SessionNotFoundError, SessionPersistenceError, SessionSchemaVersionError,
+    SessionCorruptionError,
+    SessionNotFoundError,
+    SessionPersistenceError,
+    SessionSchemaVersionError,
 )
 from .jsonl import JsonlSessionStorage, private_directory, secure_existing_file, sync_directory
 from .manager import Session

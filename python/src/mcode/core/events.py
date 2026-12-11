@@ -111,7 +111,17 @@ class ContextWarning:
 
 
 type Event = (
-    AgentStart | AgentEnd | MessageStart | MessageUpdate | MessageEnd
-    | ToolCallStart | ToolCallUpdate | ToolCallEnd | AutoRetryStart | AutoRetryEnd
-    | ContextCompacted | CompactionRequest | ContextWarning
+    AgentStart
+    | AgentEnd
+    | MessageStart
+    | MessageUpdate
+    | MessageEnd
+    | ToolCallStart
+    | ToolCallUpdate
+    | ToolCallEnd
+    | AutoRetryStart
+    | AutoRetryEnd
+    | ContextCompacted
+    | CompactionRequest
+    | ContextWarning
 )

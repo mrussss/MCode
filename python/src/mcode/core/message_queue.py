@@ -11,9 +11,7 @@ type QueueMode = Literal["all", "one-at-a-time"]
 
 
 class MessageQueue:
-    def __init__(
-        self, steering_mode: QueueMode = "all", followup_mode: QueueMode = "one-at-a-time"
-    ) -> None:
+    def __init__(self, steering_mode: QueueMode = "all", followup_mode: QueueMode = "one-at-a-time") -> None:
         if steering_mode not in ("all", "one-at-a-time") or followup_mode not in ("all", "one-at-a-time"):
             raise ValueError("Unknown message queue mode")
         self.steering_mode = steering_mode

@@ -20,7 +20,11 @@ from .workspace import Workspace
 type PermissionMode = Literal["review", "autonomous"]
 
 _PATH_INPUTS = {
-    "read": ReadArgs, "ls": ListArgs, "search": SearchArgs, "write": WriteArgs, "edit": EditArgs,
+    "read": ReadArgs,
+    "ls": ListArgs,
+    "search": SearchArgs,
+    "write": WriteArgs,
+    "edit": EditArgs,
 }
 _WRITES = {"write", "edit"}
 
@@ -46,7 +50,7 @@ def _dangerous_command(command: str) -> bool:
             if name in {"mkfs", "shutdown", "reboot", "poweroff"} or name.startswith("mkfs."):
                 return True
             if name == "rm":
-                options = args[:args.index("--")] if "--" in args else args
+                options = args[: args.index("--")] if "--" in args else args
                 recursive = any(
                     arg == "--recursive"
                     or (arg.startswith("-") and not arg.startswith("--") and ("r" in arg or "R" in arg))
@@ -77,10 +81,16 @@ class CodingPolicy:
         self.workspace = workspace
         self.mode: PermissionMode = mode
         # 调度器在审批与执行之间复用上下文，调用结束后释放。
-        self._targets: WeakKeyDictionary[ToolExecutionContext, tuple[Path, tuple[int, ...] | None, bool]] = WeakKeyDictionary()
+        self._targets: WeakKeyDictionary[ToolExecutionContext, tuple[Path, tuple[int, ...] | None, bool]] = (
+            WeakKeyDictionary()
+        )
 
     def authorize(
-        self, tool: ToolSpec, args: BaseModel, context: ToolExecutionContext, override: ToolPolicy | None = None,
+        self,
+        tool: ToolSpec,
+        args: BaseModel,
+        context: ToolExecutionContext,
+        override: ToolPolicy | None = None,
     ) -> PermissionDecision | PermissionPrompt:
         if tool.name == "bash" and isinstance(args, BashArgs):
             if not args.command.strip():

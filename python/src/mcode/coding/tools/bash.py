@@ -16,8 +16,12 @@ from .process import LOG_BYTES, OutputCapture, clean_output, close_process, star
 
 
 async def run_bash(
-    args: BashArgs, context: ToolExecutionContext, workspace: Workspace, *,
-    background: BackgroundRunner | None = None, logs: ProcessLogs | None = None,
+    args: BashArgs,
+    context: ToolExecutionContext,
+    workspace: Workspace,
+    *,
+    background: BackgroundRunner | None = None,
+    logs: ProcessLogs | None = None,
 ) -> ToolResult:
     executable = shutil.which("bash")
     if executable is None:
@@ -56,9 +60,12 @@ async def run_bash(
         async with timeout:
             process = await start_process(argv, cwd, context.cancellation_token)
             readers = tuple(
-                asyncio.create_task(capture.drain(
-                    getattr(process, name), lambda chunk, label=name: progress(label, chunk),
-                ))
+                asyncio.create_task(
+                    capture.drain(
+                        getattr(process, name),
+                        lambda chunk, label=name: progress(label, chunk),
+                    )
+                )
                 for name, capture in streams.items()
             )
             # Bash 退出后可能还有后代持有管道，由进程回收阶段有界收尾。
@@ -91,7 +98,9 @@ async def run_bash(
         heading = f"Exit code: {code}"
     parts = [heading]
     diagnostics = [
-        ("timeout_seconds", args.timeout), ("cwd", "."), ("exit_code", code),
+        ("timeout_seconds", args.timeout),
+        ("cwd", "."),
+        ("exit_code", code),
         ("signal", -code if code is not None and code < 0 else None),
         ("elapsed_ms", round((monotonic() - began) * 1000, 2)),
     ]
@@ -109,8 +118,18 @@ async def run_bash(
 def _job_result(snapshot: dict | None) -> ToolResult:
     if snapshot is None:
         return ToolResult("Background job not found in this workspace.", True, "job_not_found")
-    fields = ("job_id", "status", "exit_code", "signal", "elapsed_seconds", "idle_seconds",
-              "stdout_bytes", "stderr_bytes", "stdout_truncated", "stderr_truncated")
+    fields = (
+        "job_id",
+        "status",
+        "exit_code",
+        "signal",
+        "elapsed_seconds",
+        "idle_seconds",
+        "stdout_bytes",
+        "stderr_bytes",
+        "stdout_truncated",
+        "stderr_truncated",
+    )
     return ToolResult(
         json.dumps(snapshot, ensure_ascii=False),
         diagnostics=tuple((key, snapshot[key]) for key in fields if key in snapshot),
@@ -118,12 +137,18 @@ def _job_result(snapshot: dict | None) -> ToolResult:
 
 
 async def background_status(
-    args: BackgroundStatusArgs, _context: ToolExecutionContext, *, background: BackgroundRunner,
+    args: BackgroundStatusArgs,
+    _context: ToolExecutionContext,
+    *,
+    background: BackgroundRunner,
 ) -> ToolResult:
     return _job_result(await background.wait(args.job_id, args.wait_seconds))
 
 
 async def background_kill(
-    args: BackgroundJobArgs, _context: ToolExecutionContext, *, background: BackgroundRunner,
+    args: BackgroundJobArgs,
+    _context: ToolExecutionContext,
+    *,
+    background: BackgroundRunner,
 ) -> ToolResult:
     return _job_result(await background.cancel(args.job_id))

@@ -1,8 +1,8 @@
 """参考 My-Pi-Agent 实现的工具契约与注册表。"""
 
+import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-import math
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -31,9 +31,7 @@ class ToolExecutionContext:
     report_progress: Callable[[str], None]
 
 
-type ToolHandler[Args: BaseModel] = Callable[
-    [Args, ToolExecutionContext], ToolResult | Awaitable[ToolResult]
-]
+type ToolHandler[Args: BaseModel] = Callable[[Args, ToolExecutionContext], ToolResult | Awaitable[ToolResult]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,12 +78,16 @@ class ToolRegistry:
 
     def get_schemas(self) -> list[dict]:
         return [
-            {"type": "function", "function": {
-                "name": tool.name,
-                "description": tool.description,
-                "parameters": tool.input_model.model_json_schema(),
-            }}
-            for tool in self.list() if not tool.hidden
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input_model.model_json_schema(),
+                },
+            }
+            for tool in self.list()
+            if not tool.hidden
         ]
 
     def begin_run(self) -> None:

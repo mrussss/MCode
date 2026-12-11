@@ -9,7 +9,6 @@ from uuid import uuid4
 from harbor.environments.base import BaseEnvironment
 
 from mcode.coding.background import _MAX_RECORDS, _MAX_RUNNING, _TAIL_BYTES
-
 from mcode.coding.tools.process import LOG_BYTES
 
 from .capture import CAPTURE, SNAPSHOT, describe_capture
@@ -112,7 +111,9 @@ class HarborBackgroundRunner:
 
     async def _exec(self, script: str, *args: str) -> str:
         result = await self.environment.exec(
-            shlex.join(["bash", "-c", script, "bash", *args]), cwd=self.cwd, timeout_sec=8,
+            shlex.join(["bash", "-c", script, "bash", *args]),
+            cwd=self.cwd,
+            timeout_sec=8,
         )
         if result.return_code:
             raise RuntimeError("Container background command failed")
@@ -145,7 +146,7 @@ class HarborBackgroundRunner:
                     'for ((i=0; i<25; i++)); do [[ -s "$1/leader" ]] && exit 0; sleep .08; done; exit 1',
                     directory,
                 )
-            except (Exception, asyncio.CancelledError):
+            except Exception, asyncio.CancelledError:
                 try:
                     await asyncio.shield(operation)
                     await self.cancel(job_id)
@@ -165,7 +166,9 @@ class HarborBackgroundRunner:
             self.jobs[job_id] = state
             now = self.finished.setdefault(job_id, now)
         snapshot = {
-            "job_id": job_id, "status": state, "exit_code": code,
+            "job_id": job_id,
+            "status": state,
+            "exit_code": code,
             "elapsed_seconds": round(now - self.started[job_id], 3),
         }
         for field, payload in (("stdout", stdout), ("stderr", stderr)):

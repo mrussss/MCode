@@ -168,7 +168,7 @@ class JsonlSessionStorage:
                     records.append(record)
                     offset += len(line)
                     continue
-                except (ValueError, UnicodeError):
+                except ValueError, UnicodeError:
                     reason = "Invalid JSON record"
             if index != len(lines) - 1 or not records:
                 raise SessionCorruptionError(f"{reason} at byte {offset}")
@@ -201,7 +201,10 @@ class JsonlSessionStorage:
                 offset, data, reason = tail
                 quarantine = self.path.with_suffix(f".{new_id()}.corrupt")
                 marker = TailRecovered(
-                    session_id=session_id, reason=reason, offset=offset, quarantine=quarantine.name,
+                    session_id=session_id,
+                    reason=reason,
+                    offset=offset,
+                    quarantine=quarantine.name,
                 )
                 with open(self.path, "r+b", opener=_private_open) as file:
                     file.seek(offset)

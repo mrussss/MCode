@@ -25,10 +25,13 @@ def bind_history(request: ContextRequest, snapshot: SessionSnapshot | None) -> C
         return ContextHistory([ContextMessage(message) for message in conversation])
 
     if (request.session_id, request.branch_id, request.head_entry_id) != (
-        snapshot.info.session_id, snapshot.branch.branch_id, snapshot.branch.head_entry_id,
+        snapshot.info.session_id,
+        snapshot.branch.branch_id,
+        snapshot.branch.head_entry_id,
     ):
         raise ContextHistoryError("Context request refers to a stale session head")
     messages = snapshot.messages
+
     def normalized(message: dict) -> dict:
         return {**message, "metadata": message.get("metadata")}
 
@@ -50,7 +53,11 @@ def bind_history(request: ContextRequest, snapshot: SessionSnapshot | None) -> C
             raise ContextHistoryError("Invalid compaction tail on this branch")
         messages = remaining
 
-    return ContextHistory([
-        ContextMessage(entry.message, entry.entry_id, entry.run_id)
-        for entry in messages if not instruction(entry.message)
-    ], latest)
+    return ContextHistory(
+        [
+            ContextMessage(entry.message, entry.entry_id, entry.run_id)
+            for entry in messages
+            if not instruction(entry.message)
+        ],
+        latest,
+    )

@@ -68,8 +68,9 @@ snapshot() {
 """
 
 
-def describe_capture(payload: list | None, name: str, directory: str, *, running: bool = False,
-                     logs: bool = True) -> dict:
+def describe_capture(
+    payload: list | None, name: str, directory: str, *, running: bool = False, logs: bool = True
+) -> dict:
     if payload is None:
         return {name: "", f"{name}_bytes": 0, f"{name}_truncated": False}
     size, logged, seen, complete, head, tail, lines = payload

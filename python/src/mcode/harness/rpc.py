@@ -17,10 +17,6 @@ from uuid import uuid4
 
 from pydantic import BaseModel
 
-from my_agent_llm import LLM, Config, Message, MessageContent
-from my_agent_llm.config import DEFAULT_REQUEST_DEADLINE_SECONDS, ReasoningEffort
-from my_agent_llm.providers.registry import PROVIDER_REGISTRY
-
 from mcode.coding.agent import CodingAgent
 from mcode.coding.skills import SkillManager
 from mcode.coding.workspace import Workspace
@@ -29,10 +25,13 @@ from mcode.context.errors import ContextError
 from mcode.context.estimator import TokenEstimator
 from mcode.core.cancellation import RUN_DEADLINE, CancellationToken
 from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart, ToolCallEnd
+from mcode.core.tools.catalog import ToolExecutionContext, ToolRegistry, ToolSpec
+from mcode.core.tools.dispatcher import PermissionDecision
 from mcode.session import CompactionEntry, Session, SessionStore
 from mcode.session.errors import SessionError, SessionNotFoundError
-from mcode.core.tools.dispatcher import PermissionDecision
-from mcode.core.tools.catalog import ToolExecutionContext, ToolRegistry, ToolSpec
+from my_agent_llm import LLM, Config, Message, MessageContent
+from my_agent_llm.config import DEFAULT_REQUEST_DEADLINE_SECONDS, ReasoningEffort
+from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
 from .errors import HarnessError, RunAlreadyActiveError
 from .permissions import PermissionPrompt, ToolPolicy
@@ -73,8 +72,13 @@ _EVENT_NAME = re.compile(r"(?<!^)(?=[A-Z])")
 
 class RpcKernel:
     def __init__(
-        self, output: TextIO, *, store: SessionStore | None = None, tools: ToolRegistry | None = None,
-        permission_policy: ToolPolicy | None = None, approval_timeout_s: float = 60.0,
+        self,
+        output: TextIO,
+        *,
+        store: SessionStore | None = None,
+        tools: ToolRegistry | None = None,
+        permission_policy: ToolPolicy | None = None,
+        approval_timeout_s: float = 60.0,
         tracer: RunTracer | None = None,
     ) -> None:
         if not math.isfinite(approval_timeout_s) or approval_timeout_s <= 0:
@@ -104,17 +108,25 @@ class RpcKernel:
             self._tracer = RunTracer(Path.home() / ".mcode" / "logs")
 
     async def authorize(
-        self, tool: ToolSpec, args: BaseModel, context: ToolExecutionContext, *, on_waiting: Callable[[], None],
+        self,
+        tool: ToolSpec,
+        args: BaseModel,
+        context: ToolExecutionContext,
+        *,
+        on_waiting: Callable[[], None],
     ) -> PermissionDecision:
         if self._tools is not None and self._permission_policy is not None:
             decision = self._permission_policy(tool, args)
-        elif self._tasks_enabled and self._session is not None and tool.name == "todo" and tool.input_model is TaskInput:
+        elif (
+            self._tasks_enabled and self._session is not None and tool.name == "todo" and tool.input_model is TaskInput
+        ):
             assert isinstance(args, TaskInput)
             if self._permission_policy is not None:
                 decision = self._permission_policy(tool, args)
             else:
                 decision = (
-                    PermissionDecision("allow") if args.action == "list"
+                    PermissionDecision("allow")
+                    if args.action == "list"
                     else PermissionPrompt(f"Task list operation: {args.action}", str(args.id) if args.id else None)
                 )
         elif self._tools is None and self._coding is not None:
@@ -135,11 +147,16 @@ class RpcKernel:
         try:
             on_waiting()
             self._publish(
-                "permission_requested", {
-                    "tool_call_id": context.tool_call_id, "tool_name": tool.name,
-                    "summary": decision.summary, "target": decision.target,
+                "permission_requested",
+                {
+                    "tool_call_id": context.tool_call_id,
+                    "tool_name": tool.name,
+                    "summary": decision.summary,
+                    "target": decision.target,
                 },
-                run_id=state.run_id, session_id=state.session_id, branch_id=state.branch_id,
+                run_id=state.run_id,
+                session_id=state.session_id,
+                branch_id=state.branch_id,
             )
             async with asyncio.timeout(self._approval_timeout_s):
                 return await future
@@ -170,20 +187,41 @@ class RpcKernel:
         self._write({"id": request_id, "request_id": request_id, "success": True, "result": result})
 
     def _error(self, request_id: int | str | None, code: int, kind: str, message: str) -> None:
-        self._write({
-            "id": request_id, "request_id": request_id, "success": False,
-            "error": {"code": code, "message": message, "data": {"kind": kind}},
-        })
+        self._write(
+            {
+                "id": request_id,
+                "request_id": request_id,
+                "success": False,
+                "error": {"code": code, "message": message, "data": {"kind": kind}},
+            }
+        )
 
     def _publish(
-        self, name: str, payload: dict, *, event_type: str | None = None, run_id: str | None = None,
-        session_id: str | None = None, branch_id: str | None = None,
+        self,
+        name: str,
+        payload: dict,
+        *,
+        event_type: str | None = None,
+        run_id: str | None = None,
+        session_id: str | None = None,
+        branch_id: str | None = None,
     ) -> None:
-        self._write({"method": "event", "params": {
-            **payload, "type": name, "event_type": event_type or name, "event_id": str(uuid4()),
-            "timestamp": datetime.now(UTC).isoformat(), "run_id": run_id,
-            "session_id": session_id, "branch_id": branch_id, "payload": payload,
-        }})
+        self._write(
+            {
+                "method": "event",
+                "params": {
+                    **payload,
+                    "type": name,
+                    "event_type": event_type or name,
+                    "event_id": str(uuid4()),
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "run_id": run_id,
+                    "session_id": session_id,
+                    "branch_id": branch_id,
+                    "payload": payload,
+                },
+            }
+        )
 
     def _event(self, event: Event) -> Awaitable[None] | None:
         state = self._harness.state if self._harness else None
@@ -208,7 +246,9 @@ class RpcKernel:
             payload["usage"] = dict(event.usage)
         if isinstance(event, AgentEnd):
             event_type = {
-                "error": "run_failed", "cancelled": "run_cancelled", "blocked": "run_blocked",
+                "error": "run_failed",
+                "cancelled": "run_cancelled",
+                "blocked": "run_blocked",
                 RUN_DEADLINE: "run_cancelled",
             }.get(event.stop_reason, "run_completed")
             if event.error:
@@ -218,8 +258,12 @@ class RpcKernel:
         if isinstance(event, AutoRetryEnd) and event.final_error:
             payload["final_error"] = "The model retry did not succeed."
         self._publish(
-            name, payload, event_type=event_type, run_id=state.run_id if state else None,
-            session_id=state.session_id if state else None, branch_id=state.branch_id if state else None,
+            name,
+            payload,
+            event_type=event_type,
+            run_id=state.run_id if state else None,
+            session_id=state.session_id if state else None,
+            branch_id=state.branch_id if state else None,
         )
         if isinstance(event, AgentEnd) and self._coding is not None:
             return self._coding.background.finish_run()
@@ -231,17 +275,21 @@ class RpcKernel:
             prefix = provider.upper()
             if not self._model:
                 raise ValueError("Configure a model with MCODE_MODEL or the client model option")
-            llm = LLM(Config(
-                provider=provider,
-                model=self._model,
-                api_key=os.environ.get("MCODE_API_KEY") or os.environ.get(f"{prefix}_API_KEY"),
-                base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
-                reasoning_effort=self._thinking if provider == "deepseek" else None,
-                request_deadline_s=self._positive_int(
-                    os.environ.get("MCODE_REQUEST_DEADLINE_SECONDS"), "MCODE_REQUEST_DEADLINE_SECONDS",
-                ) or DEFAULT_REQUEST_DEADLINE_SECONDS,
-                max_retries=0,
-            ))
+            llm = LLM(
+                Config(
+                    provider=provider,
+                    model=self._model,
+                    api_key=os.environ.get("MCODE_API_KEY") or os.environ.get(f"{prefix}_API_KEY"),
+                    base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
+                    reasoning_effort=self._thinking if provider == "deepseek" else None,
+                    request_deadline_s=self._positive_int(
+                        os.environ.get("MCODE_REQUEST_DEADLINE_SECONDS"),
+                        "MCODE_REQUEST_DEADLINE_SECONDS",
+                    )
+                    or DEFAULT_REQUEST_DEADLINE_SECONDS,
+                    max_retries=0,
+                )
+            )
             if self._coding is None:
                 self._coding = self._assemble_coding(self._workspace, "review")
             tools = self._coding.tools
@@ -251,11 +299,17 @@ class RpcKernel:
                     tools.register(tool)
                 tools.register(task_tool(self._store.task_path(self._session.session_id)))
             self._harness = Harness(
-                llm, permission_gate=self, tools=tools, observers=(self._event,),
+                llm,
+                permission_gate=self,
+                tools=tools,
+                observers=(self._event,),
                 context=ContextManager(estimator=self._token_estimator),
                 context_window=self._context_window or self._positive_int(os.environ.get("MCODE_CONTEXT_WINDOW")),
-                max_output_tokens=self._max_output_tokens or self._positive_int(os.environ.get("MCODE_MAX_OUTPUT_TOKENS")),
-                run_deadline_s=self._positive_int(os.environ.get("MCODE_RUN_DEADLINE_SECONDS"), "MCODE_RUN_DEADLINE_SECONDS"),
+                max_output_tokens=self._max_output_tokens
+                or self._positive_int(os.environ.get("MCODE_MAX_OUTPUT_TOKENS")),
+                run_deadline_s=self._positive_int(
+                    os.environ.get("MCODE_RUN_DEADLINE_SECONDS"), "MCODE_RUN_DEADLINE_SECONDS"
+                ),
             )
         return self._harness
 
@@ -319,8 +373,10 @@ class RpcKernel:
     async def _session_history(session: Session, branch_id: str | None = None) -> dict:
         snapshot = await session.get_history(branch_id)
         return {
-            "session_id": snapshot.info.session_id, "session_name": snapshot.info.title,
-            "session": snapshot.info.model_dump(mode="json"), "branch": snapshot.branch.model_dump(mode="json"),
+            "session_id": snapshot.info.session_id,
+            "session_name": snapshot.info.title,
+            "session": snapshot.info.model_dump(mode="json"),
+            "branch": snapshot.branch.model_dump(mode="json"),
             "messages": [entry.message for entry in snapshot.messages],
             "entries": [entry.model_dump(mode="json") for entry in snapshot.entries],
             "interrupted_runs": [run.model_dump(mode="json") for run in snapshot.interrupted_runs],
@@ -343,8 +399,10 @@ class RpcKernel:
         self._ephemeral_history = ()
         branch = history.get("branch", {})
         self._publish(
-            "session_changed", {"session": history.get("session"), "branch": branch or None},
-            session_id=history.get("session_id"), branch_id=branch.get("branch_id"),
+            "session_changed",
+            {"session": history.get("session"), "branch": branch or None},
+            session_id=history.get("session_id"),
+            branch_id=branch.get("branch_id"),
         )
         return history
 
@@ -400,7 +458,11 @@ class RpcKernel:
         previous = self._coding
         self._workspace, self._coding = workspace, coding
         if rebind or (model, context_window, max_output_tokens, tasks_enabled, thinking) != (
-            self._model, self._context_window, self._max_output_tokens, self._tasks_enabled, self._thinking,
+            self._model,
+            self._context_window,
+            self._max_output_tokens,
+            self._tasks_enabled,
+            self._thinking,
         ):
             self._harness = None
         self._tasks_enabled = tasks_enabled
@@ -412,8 +474,13 @@ class RpcKernel:
             except Exception:
                 logger.exception("Could not fully close the previous Coding Runtime")
         result = {
-            "status": "ok", "workspace": str(workspace.root), "model": model, "mode": mode,
-            "provider": self._provider, "thinking_level": self._thinking_level(), **history,
+            "status": "ok",
+            "workspace": str(workspace.root),
+            "model": model,
+            "mode": mode,
+            "provider": self._provider,
+            "thinking_level": self._thinking_level(),
+            **history,
         }
         if mode == "autonomous" and self._tools is None:
             warning = "Autonomous mode runs Bash with your account permissions and without OS isolation."
@@ -430,8 +497,12 @@ class RpcKernel:
             return await self._select(await self._store.create(title))
         elif resume or params.get("continue_session"):
             sessions = await self._store.list()
-            return await self._resume(sessions[0].session_id) if sessions else await self._select(
-                await self._store.create(title),
+            return (
+                await self._resume(sessions[0].session_id)
+                if sessions
+                else await self._select(
+                    await self._store.create(title),
+                )
             )
         elif self._session is None and not self._ephemeral:
             return await self._select(await self._store.create(title))
@@ -440,7 +511,9 @@ class RpcKernel:
     def _assemble_coding(self, workspace: Workspace, mode: str) -> CodingAgent:
         user_root = os.environ.get("MCODE_USER_SKILLS_DIR")
         return CodingAgent(
-            workspace, mode, tools=self._tools,
+            workspace,
+            mode,
+            tools=self._tools,
             user_skills=Path(user_root) if user_root else None,
             extra_instructions=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
             session_directory=lambda: self._session.tool_results_dir if self._session is not None else None,
@@ -457,19 +530,29 @@ class RpcKernel:
             coding = self._coding
             assert coding is not None
             result = await harness.run(
-                content, session=self._session, messages=self._ephemeral_history,
+                content,
+                session=self._session,
+                messages=self._ephemeral_history,
                 system_prompt=lambda: coding.system_prompt(harness.tools),
             )
             if self._session is None:
                 self._ephemeral_history = result.messages
             error_kind = result.state.error_code
             error = _ERROR_MESSAGES.get(error_kind, "The run could not complete.") if result.state.error else None
-            self._reply(request_id, {
-                "run_id": result.state.run_id, "session_id": result.state.session_id, "branch_id": result.state.branch_id,
-                "status": result.state.status, "stop_reason": result.state.stop_reason,
-                "error": error, "error_kind": error_kind, "final_text": result.final_text,
-            })
-        except (TypeError, ValueError):
+            self._reply(
+                request_id,
+                {
+                    "run_id": result.state.run_id,
+                    "session_id": result.state.session_id,
+                    "branch_id": result.state.branch_id,
+                    "status": result.state.status,
+                    "stop_reason": result.state.stop_reason,
+                    "error": error,
+                    "error_kind": error_kind,
+                    "final_text": result.final_text,
+                },
+            )
+        except TypeError, ValueError:
             self._error(request_id, -32602, "InvalidParameters", "Check the provider, model and context settings.")
         except Exception as error:
             self._operation_error(request_id, error)
@@ -505,8 +588,10 @@ class RpcKernel:
     async def _branch_changed(self) -> dict:
         history = await self._history()
         self._publish(
-            "branch_changed", {"branch": history["branch"]},
-            session_id=history["session_id"], branch_id=history["branch"]["branch_id"],
+            "branch_changed",
+            {"branch": history["branch"]},
+            session_id=history["session_id"],
+            branch_id=history["branch"]["branch_id"],
         )
         return history
 
@@ -525,8 +610,11 @@ class RpcKernel:
                 return (await self._selected().get_tree()).model_dump(mode="json")
             case "session_stats":
                 snapshot = await self._selected().get_history()
-                return {"messages": len(snapshot.messages), "entries": len(snapshot.entries),
-                        "compactions": sum(isinstance(entry, CompactionEntry) for entry in snapshot.entries)}
+                return {
+                    "messages": len(snapshot.messages),
+                    "entries": len(snapshot.entries),
+                    "compactions": sum(isinstance(entry, CompactionEntry) for entry in snapshot.entries),
+                }
             case "session_branch":
                 session = self._selected()
                 branch_id = self._string(params.get("branch_id"), "branch_id", optional=True)
@@ -585,18 +673,33 @@ class RpcKernel:
         request_id = request.get("request_id", request.get("id"))
         method = request.get("method")
         params = request.get("params", {})
-        if (request.get("jsonrpc", "2.0") != "2.0" or not isinstance(method, str)
-                or not isinstance(params, dict) or type(request_id) not in (int, str)):
+        if (
+            request.get("jsonrpc", "2.0") != "2.0"
+            or not isinstance(method, str)
+            or not isinstance(params, dict)
+            or type(request_id) not in (int, str)
+        ):
             self._error(None, -32600, "InvalidRequest", "Invalid RPC request")
             return True
 
         busy = self._prompt_task is not None and not self._prompt_task.done()
         try:
-            if busy and (method in {
-                "initialize", "session_new", "session_resume", "session_delete", "session_fork",
-                "session_rewind", "model_switch",
-            } or method == "session_branch" and params.keys() & {"branch_id", "target_id", "node_id"}
-                or method == "thinking_set" and "level" in params):
+            if busy and (
+                method
+                in {
+                    "initialize",
+                    "session_new",
+                    "session_resume",
+                    "session_delete",
+                    "session_fork",
+                    "session_rewind",
+                    "model_switch",
+                }
+                or method == "session_branch"
+                and params.keys() & {"branch_id", "target_id", "node_id"}
+                or method == "thinking_set"
+                and "level" in params
+            ):
                 raise RunAlreadyActiveError("A run is already active")
             match method:
                 case "initialize":
@@ -623,8 +726,16 @@ class RpcKernel:
                         self._harness.clear_queue()
                     result = {}
                 case (
-                    "session_new" | "session_list" | "session_resume" | "session_history" | "session_tree"
-                    | "session_stats" | "session_branch" | "session_fork" | "session_rewind" | "session_delete"
+                    "session_new"
+                    | "session_list"
+                    | "session_resume"
+                    | "session_history"
+                    | "session_tree"
+                    | "session_stats"
+                    | "session_branch"
+                    | "session_fork"
+                    | "session_rewind"
+                    | "session_delete"
                 ):
                     result = await self._session_operation(method, params)
                 case "model_switch":
@@ -673,7 +784,7 @@ class RpcKernel:
                         loop.call_soon_threadsafe(lines.put_nowait, line.decode("utf-8", errors="replace"))
                 if remainder:
                     loop.call_soon_threadsafe(lines.put_nowait, remainder.decode("utf-8", errors="replace"))
-            except (OSError, RuntimeError):
+            except OSError, RuntimeError:
                 pass
             finally:
                 try:

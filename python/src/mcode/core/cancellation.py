@@ -59,7 +59,7 @@ class CancellationToken:
     def _notify(callback: Callable[[], None]) -> None:
         try:
             callback()
-        except (Exception, asyncio.CancelledError):
+        except Exception, asyncio.CancelledError:
             logger.exception("Cancellation callback failed")
 
     async def run[T](self, operation: Callable[[], Awaitable[T]]) -> T:

@@ -64,7 +64,12 @@ def _metadata(file: BinaryIO) -> tuple[str, str, int]:
             if not isinstance(fields, dict):
                 raise ValueError("Expected YAML frontmatter fields")
             name, description = fields.get("name"), fields.get("description")
-            if not isinstance(name, str) or not name.strip() or not isinstance(description, str) or not description.strip():
+            if (
+                not isinstance(name, str)
+                or not name.strip()
+                or not isinstance(description, str)
+                or not description.strip()
+            ):
                 raise ValueError("Skill requires a nonempty name and description")
             return name.strip(), description.strip(), consumed
         header.append(line)
@@ -88,12 +93,12 @@ class SkillManager:
         self.diagnostics.clear()
         for source, root in self._roots:
             try:
-                if not all(stat.S_ISDIR(path.lstat().st_mode) and not path.is_junction() for path in (root.parent, root)):
+                if not all(
+                    stat.S_ISDIR(path.lstat().st_mode) and not path.is_junction() for path in (root.parent, root)
+                ):
                     raise OSError("Expected a real skill root directory")
                 with os.scandir(root) as directory:
-                    children = sorted(
-                        entry.name for entry in directory if entry.is_dir(follow_symlinks=False)
-                    )
+                    children = sorted(entry.name for entry in directory if entry.is_dir(follow_symlinks=False))
             except FileNotFoundError:
                 continue
             except OSError as error:

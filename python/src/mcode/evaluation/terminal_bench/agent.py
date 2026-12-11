@@ -17,7 +17,7 @@ from mcode.core.tools.dispatcher import PermissionDecision
 from mcode.harness.run import Harness
 from mcode.harness.trace import RunTracer
 from mcode.session.store import SessionStore
-from my_agent_llm import Config, LLM
+from my_agent_llm import LLM, Config
 
 from .metrics import collect_metrics, populate_usage
 from .prompt import benchmark_prompt
@@ -59,9 +59,14 @@ class MCodeHarborAgent(BaseAgent):
         if wire_model:
             route = urlsplit(os.environ.get("MCODE_BASE_URL", ""))
             if (
-                route.scheme != "https" or not route.hostname
-                or route.username or route.password or route.query or route.fragment
-                or not api_key or not api_key.strip()
+                route.scheme != "https"
+                or not route.hostname
+                or route.username
+                or route.password
+                or route.query
+                or route.fragment
+                or not api_key
+                or not api_key.strip()
             ):
                 raise ValueError("Set an HTTPS MCODE_BASE_URL and a host MCODE_API_KEY for MCODE_WIRE_MODEL")
             if wire_model.split() != [wire_model]:
@@ -75,12 +80,17 @@ class MCodeHarborAgent(BaseAgent):
         if not api_key or not api_key.strip():
             raise ValueError("Set MCODE_API_KEY or DEEPSEEK_API_KEY in the Harbor host environment")
         window = int(os.environ.get("MCODE_CONTEXT_WINDOW") or "1000000")
-        if window - int(window * .05) <= _OUTPUT_TOKENS:
+        if window - int(window * 0.05) <= _OUTPUT_TOKENS:
             raise ValueError("MCODE_CONTEXT_WINDOW cannot accommodate the output reserve")
         return Config(
-            provider="deepseek", model=wire_model or "deepseek-flash", api_key=api_key,
+            provider="deepseek",
+            model=wire_model or "deepseek-flash",
+            api_key=api_key,
             base_url=base_url,
-            reasoning_effort="high", max_tokens=_OUTPUT_TOKENS, max_retries=0, timeout=_SDK_TIMEOUT_SECONDS,
+            reasoning_effort="high",
+            max_tokens=_OUTPUT_TOKENS,
+            max_retries=0,
+            timeout=_SDK_TIMEOUT_SECONDS,
         ), window
 
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
@@ -113,9 +123,14 @@ class MCodeHarborAgent(BaseAgent):
             tools = HarborToolRegistry(environment, cwd)
             deadline = os.environ.get("MCODE_HARBOR_RUN_DEADLINE_SECONDS")
             harness = Harness(
-                LLM(config), permission_gate=SandboxPermissionGate(), tools=tools,
-                context_window=window, max_output_tokens=_OUTPUT_TOKENS, retry_policy=_RETRY_POLICY,
-                model=config.model, provider_name=config.provider,
+                LLM(config),
+                permission_gate=SandboxPermissionGate(),
+                tools=tools,
+                context_window=window,
+                max_output_tokens=_OUTPUT_TOKENS,
+                retry_policy=_RETRY_POLICY,
+                model=config.model,
+                provider_name=config.provider,
                 run_deadline_s=float(deadline) if deadline else None,
             )
 
@@ -125,9 +140,14 @@ class MCodeHarborAgent(BaseAgent):
 
             async with await SessionStore(root / "sessions").create(title=f"terminal-bench:{task}") as session:
                 session_id = session.session_id
-                running = asyncio.create_task(harness.run(
-                    prompt=instruction, session=session, system_prompt=benchmark_prompt(cwd), on_event=observe,
-                ))
+                running = asyncio.create_task(
+                    harness.run(
+                        prompt=instruction,
+                        session=session,
+                        system_prompt=benchmark_prompt(cwd),
+                        on_event=observe,
+                    )
+                )
                 try:
                     run = await asyncio.shield(running)
                 except asyncio.CancelledError:
@@ -159,8 +179,12 @@ class MCodeHarborAgent(BaseAgent):
                     self.logger.exception("Could not stop trial background jobs before environment teardown")
             tracer.close()
             metrics = collect_metrics(
-                root, task_id=f"terminal-bench/{task}", model=model,
-                state=harness.state if harness else None, session_id=session_id, adapter_error=error,
+                root,
+                task_id=f"terminal-bench/{task}",
+                model=model,
+                state=harness.state if harness else None,
+                session_id=session_id,
+                adapter_error=error,
             )
             metrics["harbor_trial_id"] = str(self.context_id) if self.context_id else None
             metrics["harbor_agent_session_id"] = self.session_id

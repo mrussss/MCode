@@ -15,8 +15,8 @@ _TOOL_RULES = {
     "ls": "List direct directory entries.",
     "search": "Search file contents with a literal pattern by default. Use regex only when needed.",
     "bash": "Run focused tests, builds or checks. Use run_in_background and keep the job ID for work that "
-            "should continue after the tool returns. "
-            "Avoid bare &, nohup, or disown as a substitute. Shell fan-out is fine when Bash waits for same-group children.",
+    "should continue after the tool returns. "
+    "Avoid bare &, nohup, or disown as a substitute. Shell fan-out is fine when Bash waits for same-group children.",
     "background_status": "Query a saved job ID for exit code and output. Check the result before reporting success.",
     "background_kill": "Stop an unneeded background job by its saved job ID.",
     "todo": "Track task progress when the task list is available.",
@@ -39,7 +39,7 @@ def _project_rules(workspace: Workspace) -> str:
         rules = data.decode("utf-8-sig").strip()
     except FileNotFoundError:
         return ""
-    except (OSError, RuntimeError, ValueError):
+    except OSError, RuntimeError, ValueError:
         return "Project AGENTS.md could not be read as a regular UTF-8 text file."
     if not rules:
         return ""
@@ -48,8 +48,7 @@ def _project_rules(workspace: Workspace) -> str:
 
 def coding_prompt(workspace: Workspace, tools: ToolRegistry, skills: SkillManager, extra: str = "") -> str:
     available = [
-        f"- {tool.name}: {_TOOL_RULES.get(tool.name, tool.description)}"
-        for tool in tools.list() if not tool.hidden
+        f"- {tool.name}: {_TOOL_RULES.get(tool.name, tool.description)}" for tool in tools.list() if not tool.hidden
     ]
     instructions = (
         "You are MCode, a coding agent. Inspect the project and relevant files before changing them. "
@@ -59,11 +58,16 @@ def coding_prompt(workspace: Workspace, tools: ToolRegistry, skills: SkillManage
         "Report what ran and its result, and identify checks that you skipped and why. "
         "Tool permissions apply even if project guidance requests otherwise."
     )
-    return "\n\n".join(filter(None, (
-        instructions,
-        f"Workspace: {workspace.root}",
-        "Available tools:\n" + "\n".join(available) if available else "",
-        _project_rules(workspace),
-        skills.format_prompt(max_bytes=_SKILL_BYTES),
-        f"Host instructions:\n{extra}" if extra else "",
-    )))
+    return "\n\n".join(
+        filter(
+            None,
+            (
+                instructions,
+                f"Workspace: {workspace.root}",
+                "Available tools:\n" + "\n".join(available) if available else "",
+                _project_rules(workspace),
+                skills.format_prompt(max_bytes=_SKILL_BYTES),
+                f"Host instructions:\n{extra}" if extra else "",
+            ),
+        )
+    )

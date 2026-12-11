@@ -11,8 +11,6 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
-from my_agent_llm import LLM, Message, MessageContent, TurnOutcome
-
 from mcode.context import ContextManager, ContextRequest
 from mcode.context.bridge import instruction
 from mcode.context.errors import CompactionValidationError
@@ -27,6 +25,7 @@ from mcode.core.tools.catalog import ToolRegistry
 from mcode.core.tools.dispatcher import PermissionGate, ToolDispatcher
 from mcode.core.tools.executor import ToolExecutor
 from mcode.session import Session
+from my_agent_llm import LLM, Message, MessageContent, TurnOutcome
 
 from .errors import MessageCommitError, RunAlreadyActiveError
 
@@ -103,7 +102,10 @@ class Harness:
         self.hooks = hooks if hooks is not None else HookRegistry()
         self.tools = tools if tools is not None else ToolRegistry()
         self._dispatcher = ToolDispatcher(
-            self.tools, ToolExecutor(tool_timeout_s), permission_gate, self.hooks,
+            self.tools,
+            ToolExecutor(tool_timeout_s),
+            permission_gate,
+            self.hooks,
             max_text_output_bytes=max_tool_text_output_bytes,
         )
         self._policy = retry_policy or AutoRetryPolicy()
@@ -174,8 +176,13 @@ class Harness:
             queue.clear()
 
     async def run(
-        self, user_input: MessageContent | None = None, *, session: Session | None = None,
-        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: SystemPrompt = "",
+        self,
+        user_input: MessageContent | None = None,
+        *,
+        session: Session | None = None,
+        prompt: MessageContent | None = None,
+        messages: Sequence[Message] = (),
+        system_prompt: SystemPrompt = "",
         on_event: Observer | None = None,
     ) -> RunResult:
         if self._active is not None:
@@ -194,9 +201,18 @@ class Harness:
         queue = MessageQueue(*self._queue_modes)
         self._active = loop, token, queue
         observers = self._observers if on_event is None else (*self._observers, on_event)
-        runner = asyncio.create_task(self._execute(
-            token, queue, history, content, system_prompt, observers, delivery, session,
-        ))
+        runner = asyncio.create_task(
+            self._execute(
+                token,
+                queue,
+                history,
+                content,
+                system_prompt,
+                observers,
+                delivery,
+                session,
+            )
+        )
         try:
             return await asyncio.shield(runner)
         except asyncio.CancelledError:
@@ -214,8 +230,13 @@ class Harness:
             self._active = None
 
     async def stream(
-        self, user_input: MessageContent | None = None, *, session: Session | None = None,
-        prompt: MessageContent | None = None, messages: Sequence[Message] = (), system_prompt: SystemPrompt = "",
+        self,
+        user_input: MessageContent | None = None,
+        *,
+        session: Session | None = None,
+        prompt: MessageContent | None = None,
+        messages: Sequence[Message] = (),
+        system_prompt: SystemPrompt = "",
         on_event: Observer | None = None,
     ) -> AsyncGenerator[Event]:
         """按顺序提供运行事件。关闭生成器会取消尚未完成的运行，并等待其结束。"""
@@ -231,8 +252,12 @@ class Harness:
         async def execute() -> RunResult:
             try:
                 return await self.run(
-                    user_input, session=session, prompt=prompt, messages=messages,
-                    system_prompt=system_prompt, on_event=observe,
+                    user_input,
+                    session=session,
+                    prompt=prompt,
+                    messages=messages,
+                    system_prompt=system_prompt,
+                    on_event=observe,
                 )
             finally:
                 if not asyncio.current_task().cancelling():
@@ -250,15 +275,24 @@ class Harness:
                     await task
 
     async def _execute(
-        self, token: CancellationToken, queue: MessageQueue, history: list[Message],
-        content: MessageContent, system_prompt: SystemPrompt, observers: tuple[Observer, ...],
-        delivery: CancellationToken, session: Session | None,
+        self,
+        token: CancellationToken,
+        queue: MessageQueue,
+        history: list[Message],
+        content: MessageContent,
+        system_prompt: SystemPrompt,
+        observers: tuple[Observer, ...],
+        delivery: CancellationToken,
+        session: Session | None,
     ) -> RunResult:
         inputs = [content]
         while True:
             run_id = str(uuid4())
             self._state = RunState(
-                run_id, RunStatus.CREATED, datetime.now(UTC), session_id=session.session_id if session else None,
+                run_id,
+                RunStatus.CREATED,
+                datetime.now(UTC),
+                session_id=session.session_id if session else None,
             )
             if session is not None:
                 try:
@@ -273,7 +307,14 @@ class Harness:
                     history = [Message.model_validate(entry.message) for entry in snapshot.messages]
                 instructions = system_prompt() if callable(system_prompt) else system_prompt
                 result = await self._consume(
-                    token, queue, history, inputs, instructions, observers, delivery, session,
+                    token,
+                    queue,
+                    history,
+                    inputs,
+                    instructions,
+                    observers,
+                    delivery,
+                    session,
                 )
             except Exception as error:
                 queue.close()
@@ -292,9 +333,15 @@ class Harness:
             self._active = asyncio.get_running_loop(), token, queue
 
     async def _consume(
-        self, token: CancellationToken, queue: MessageQueue, history: list[Message],
-        inputs: list[MessageContent], system_prompt: str, observers: tuple[Observer, ...],
-        delivery: CancellationToken, session: Session | None,
+        self,
+        token: CancellationToken,
+        queue: MessageQueue,
+        history: list[Message],
+        inputs: list[MessageContent],
+        system_prompt: str,
+        observers: tuple[Observer, ...],
+        delivery: CancellationToken,
+        session: Session | None,
     ) -> RunResult:
         assert self._state is not None
         run_id = self._state.run_id
@@ -306,7 +353,9 @@ class Harness:
             if session is not None:
                 try:
                     await session.append_message(
-                        message.model_dump(mode="json"), run_id=run_id, sequence=sequence,
+                        message.model_dump(mode="json"),
+                        run_id=run_id,
+                        sequence=sequence,
                         commit_id=f"{run_id}:{sequence}",
                     )
                 except Exception as error:
@@ -323,14 +372,16 @@ class Harness:
             nonlocal summary_attempt
             assert isinstance(self._provider, LLM)
             inputs = [Message.model_validate(message) for message in messages]
-            request = ContextRequest(model=self._provider.model, provider=self._provider.config.provider, messages=messages)
+            request = ContextRequest(
+                model=self._provider.model, provider=self._provider.config.provider, messages=messages
+            )
             chars = self.context.estimator.count_chars(request, messages)
             summary_attempt += 1
             attempt_id = summary_attempt
             await self._notify(CompactionRequest(attempt_id, "started"), observers, delivery)
             try:
                 response = await self._provider.achat(inputs, tools=[], max_tokens=None)
-            except (asyncio.CancelledError, RunCancelled):
+            except asyncio.CancelledError, RunCancelled:
                 await self._notify(CompactionRequest(attempt_id, "cancelled"), observers, delivery)
                 raise
             except Exception:
@@ -355,18 +406,25 @@ class Harness:
                 model=self._provider.model if isinstance(self._provider, LLM) else self._model,
                 provider=self._provider.config.provider if isinstance(self._provider, LLM) else self._provider_name,
                 context_window=self._context_window,
-                max_output_tokens=self._max_output_tokens, tool_schemas=info.tools,
+                max_output_tokens=self._max_output_tokens,
+                tool_schemas=info.tools,
                 messages=[message.model_dump(mode="json") for message in messages],
                 session_id=snapshot.info.session_id if snapshot else None,
                 branch_id=snapshot.branch.branch_id if snapshot else None,
                 head_entry_id=snapshot.branch.head_entry_id if snapshot else None,
             )
             view = await self.context.prepare(
-                request, session=bound_session, snapshot=snapshot, run_id=run_id,
+                request,
+                session=bound_session,
+                snapshot=snapshot,
+                run_id=run_id,
                 summarizer=summarize if isinstance(self._provider, LLM) and self.context.summarizer is None else None,
             )
             chars = view.request_chars
-            last_estimate = request, chars if chars is not None else self.context.estimator.count_chars(request, view.messages)
+            last_estimate = (
+                request,
+                chars if chars is not None else self.context.estimator.count_chars(request, view.messages),
+            )
             events: list[Event] = []
             remaining = token.remaining_seconds()
             if remaining is not None and remaining <= 60 and RUN_DEADLINE not in warnings_seen:
@@ -379,10 +437,15 @@ class Harness:
             if view.compacted:
                 assert view.compaction_entry_id is not None and view.tokens_before_compaction is not None
                 summary = next(message["content"] for message in view.messages if not instruction(message))
-                events.append(ContextCompacted(
-                    view.compaction_entry_id, view.tokens_before_compaction, view.estimated_tokens,
-                    view.budget.input_budget, summary,
-                ))
+                events.append(
+                    ContextCompacted(
+                        view.compaction_entry_id,
+                        view.tokens_before_compaction,
+                        view.estimated_tokens,
+                        view.budget.input_budget,
+                        summary,
+                    )
+                )
             return PreparedRequest([Message.model_validate(message) for message in view.messages], tuple(events))
 
         async def finish(event: AgentEnd) -> AgentEnd:
@@ -390,9 +453,19 @@ class Harness:
 
         ending = None
         async for event in run_agent_loop(
-            self._provider, self._dispatcher, self.hooks, queue, token, self._policy, history, inputs[0],
-            system_prompt, on_message_committed=commit, prepare_context=prepare,
-            defer_followups=session is not None, additional_inputs=inputs[1:],
+            self._provider,
+            self._dispatcher,
+            self.hooks,
+            queue,
+            token,
+            self._policy,
+            history,
+            inputs[0],
+            system_prompt,
+            on_message_committed=commit,
+            prepare_context=prepare,
+            defer_followups=session is not None,
+            additional_inputs=inputs[1:],
             max_output_tokens=self._max_output_tokens if isinstance(self._provider, LLM) else None,
             on_execution_finished=finish,
         ):
@@ -407,8 +480,12 @@ class Harness:
         return await self._deliver_terminal(ending, history, observers, delivery)
 
     async def _fail(
-        self, error: Exception, history: list[Message], session: Session | None,
-        observers: tuple[Observer, ...], delivery: CancellationToken,
+        self,
+        error: Exception,
+        history: list[Message],
+        session: Session | None,
+        observers: tuple[Observer, ...],
+        delivery: CancellationToken,
     ) -> RunResult:
         code = type(error).__name__
         ending = await self._record_terminal(AgentEnd("error", 0, "", str(error) or code, error_code=code), session)
@@ -422,7 +499,9 @@ class Harness:
             except Exception as error:
                 logger.exception("Could not record the terminal run status")
                 return replace(
-                    ending, stop_reason="error", error="Could not persist the terminal run status",
+                    ending,
+                    stop_reason="error",
+                    error="Could not persist the terminal run status",
                     error_code=type(error).__name__,
                 )
         return ending
@@ -437,7 +516,10 @@ class Harness:
         }.get(ending.stop_reason, RunStatus.COMPLETED)
 
     async def _deliver_terminal(
-        self, ending: AgentEnd, history: list[Message], observers: tuple[Observer, ...],
+        self,
+        ending: AgentEnd,
+        history: list[Message],
+        observers: tuple[Observer, ...],
         delivery: CancellationToken,
     ) -> RunResult:
         assert self._state is not None
@@ -445,8 +527,12 @@ class Harness:
             self._set_running()
         await self._notify(ending, observers, delivery)
         self._state = replace(
-            self._state, status=self._status(ending), finished_at=datetime.now(UTC), stop_reason=ending.stop_reason,
-            error=ending.error, error_code=ending.error_code,
+            self._state,
+            status=self._status(ending),
+            finished_at=datetime.now(UTC),
+            stop_reason=ending.stop_reason,
+            error=ending.error,
+            error_code=ending.error_code,
         )
         return RunResult(self._state, tuple(history), ending.final_text)
 

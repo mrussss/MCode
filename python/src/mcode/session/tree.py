@@ -4,9 +4,19 @@ from collections.abc import Iterable
 
 from .errors import DuplicateEntryError, EntryNotFoundError, InvalidBranchOperationError, SessionCorruptionError
 from .models import (
-    ActiveBranchChanged, BranchCreated, BranchHeadMoved, BranchInfo, CompactionEntry, Entry,
-    HistoryEntry, MessageEntry, RunFinished, RunInterrupted, RunStarted, SessionCreated,
-    SessionInfo, SessionRecord,
+    ActiveBranchChanged,
+    BranchCreated,
+    BranchHeadMoved,
+    BranchInfo,
+    Entry,
+    HistoryEntry,
+    MessageEntry,
+    RunFinished,
+    RunInterrupted,
+    RunStarted,
+    SessionCreated,
+    SessionInfo,
+    SessionRecord,
 )
 
 
@@ -62,14 +72,19 @@ class SessionTree:
                 if record.entry_id in self.entries:
                     raise DuplicateEntryError("Duplicate entry ID")
                 branch = self.branches.get(record.branch_id)
-                require(branch is not None and record.branch_id == self.info.active_branch_id
-                        and record.parent_id == branch.head_entry_id, "Invalid entry parent or branch")
+                require(
+                    branch is not None
+                    and record.branch_id == self.info.active_branch_id
+                    and record.parent_id == branch.head_entry_id,
+                    "Invalid entry parent or branch",
+                )
                 if isinstance(record, MessageEntry):
                     require(record.commit_id not in self.commits, "Duplicate committed message")
                     active_id = self.running.run_id if self.running else None
                     require(record.run_id == active_id, "Message belongs to a different run")
-                    require(record.run_id is None or record.sequence == self.next_sequence,
-                            "Invalid run message sequence")
+                    require(
+                        record.run_id is None or record.sequence == self.next_sequence, "Invalid run message sequence"
+                    )
                 else:
                     require(record.source_head_entry_id == record.parent_id, "Invalid compaction source head")
                     ids = [entry.entry_id for entry in self.path(record.parent_id) if isinstance(entry, MessageEntry)]
@@ -81,24 +96,30 @@ class SessionTree:
                 require(record.branch_id not in self.branches, "Duplicate branch ID")
                 parent = self.branches.get(record.parent_branch_id)
                 source = self.entries.get(record.from_entry_id)
-                require(parent is not None and source is not None and (
-                    source.branch_id == parent.branch_id or source in self.path(parent.head_entry_id)
-                ), "Invalid fork origin")
+                require(
+                    parent is not None
+                    and source is not None
+                    and (source.branch_id == parent.branch_id or source in self.path(parent.head_entry_id)),
+                    "Invalid fork origin",
+                )
             case BranchHeadMoved() | ActiveBranchChanged():
                 require(self.running is None and record.branch_id in self.branches, "Invalid branch change")
                 if isinstance(record, BranchHeadMoved):
-                    require(record.head_entry_id is None or record.head_entry_id in self.entries,
-                            "Missing branch head")
+                    require(record.head_entry_id is None or record.head_entry_id in self.entries, "Missing branch head")
             case RunStarted():
                 require(self.running is None and record.run_id not in self.run_ids, "Invalid run start")
                 require(record.branch_id == self.info.active_branch_id, "Run started on an inactive branch")
             case RunFinished() | RunInterrupted():
-                require(self.running is not None and record.run_id == self.running.run_id,
-                        "Terminal record for an inactive run")
+                require(
+                    self.running is not None and record.run_id == self.running.run_id,
+                    "Terminal record for an inactive run",
+                )
                 if isinstance(record, RunInterrupted):
-                    require(record.branch_id == self.running.branch_id
-                            and record.last_entry_id == self.branch(record.branch_id).head_entry_id,
-                            "Invalid interrupted run position")
+                    require(
+                        record.branch_id == self.running.branch_id
+                        and record.last_entry_id == self.branch(record.branch_id).head_entry_id,
+                        "Invalid interrupted run position",
+                    )
 
     def apply(self, record: SessionRecord) -> None:
         self.record_ids.add(record.record_id)
@@ -106,18 +127,29 @@ class SessionTree:
         match record:
             case SessionCreated():
                 self.info = SessionInfo(
-                    session_id=self.session_id, title=record.title, created_at=timestamp,
-                    updated_at=timestamp, active_branch_id=record.branch_id, metadata=record.metadata,
+                    session_id=self.session_id,
+                    title=record.title,
+                    created_at=timestamp,
+                    updated_at=timestamp,
+                    active_branch_id=record.branch_id,
+                    metadata=record.metadata,
                 )
                 self.branches[record.branch_id] = BranchInfo(
-                    branch_id=record.branch_id, name="main", created_at=timestamp, updated_at=timestamp,
+                    branch_id=record.branch_id,
+                    name="main",
+                    created_at=timestamp,
+                    updated_at=timestamp,
                 )
                 return
             case BranchCreated():
                 self.branches[record.branch_id] = BranchInfo(
-                    branch_id=record.branch_id, name=record.name, parent_branch_id=record.parent_branch_id,
-                    forked_from_entry_id=record.from_entry_id, head_entry_id=record.from_entry_id,
-                    created_at=timestamp, updated_at=timestamp,
+                    branch_id=record.branch_id,
+                    name=record.name,
+                    parent_branch_id=record.parent_branch_id,
+                    forked_from_entry_id=record.from_entry_id,
+                    head_entry_id=record.from_entry_id,
+                    created_at=timestamp,
+                    updated_at=timestamp,
                 )
             case Entry() | BranchHeadMoved():
                 if isinstance(record, Entry):

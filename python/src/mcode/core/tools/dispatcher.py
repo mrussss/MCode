@@ -11,8 +11,8 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ValidationError
 
-from my_agent_llm.models import Message, ToolCall
 from my_agent_llm.events import sanitize_error_message
+from my_agent_llm.models import Message, ToolCall
 
 from ..cancellation import CancellationToken, RunCancelled
 from ..events import Event, ToolCallEnd, ToolCallStart, ToolCallUpdate
@@ -29,7 +29,9 @@ def _safe_diagnostics(fields: ToolDiagnostics) -> ToolDiagnostics:
     # 诊断只允许受限的标量，避免把工具输出、任意对象或可变数据送给观察者。
     return tuple(
         (key, sanitize_error_message(value, limit=128) if isinstance(value, str) else value)
-        for key, value in fields[:24] if isinstance(key, str) and _DIAGNOSTIC_KEY.fullmatch(key)
+        for key, value in fields[:24]
+        if isinstance(key, str)
+        and _DIAGNOSTIC_KEY.fullmatch(key)
         and (value is None or type(value) in (str, int, bool) or type(value) is float and math.isfinite(value))
     )
 
@@ -168,9 +170,14 @@ class ToolDispatcher:
             phase = "authorizing"
             try:
                 approval_args = args.model_copy(deep=True)
-                decision = await token.run(lambda: self.permission_gate.authorize(
-                    tool, approval_args, context, on_waiting=on_waiting,
-                ))
+                decision = await token.run(
+                    lambda: self.permission_gate.authorize(
+                        tool,
+                        approval_args,
+                        context,
+                        on_waiting=on_waiting,
+                    )
+                )
                 if approval_args != args:
                     raise ValueError("Permission gate changed tool arguments")
                 if not isinstance(decision, PermissionDecision):
@@ -215,37 +222,43 @@ class ToolDispatcher:
         try:
             original = Message(role="tool", content=result.content).content
             content = self._limit(original)
-        except (ValidationError, UnicodeError):
+        except ValidationError, UnicodeError:
             logger.exception("Tool %s returned invalid content", call.name)
             status, result = failure("error", "Tool returned invalid content")
             original = result.content
             content = self._limit(original)
         if not token.is_cancelled() and self.hooks.has_handlers(ToolResultHook):
             try:
-                hook = await token.run(lambda: self.hooks.emit(
-                    ToolResultHook(call.id, call.name, deepcopy(original), result.is_error)
-                ))
+                hook = await token.run(
+                    lambda: self.hooks.emit(ToolResultHook(call.id, call.name, deepcopy(original), result.is_error))
+                )
                 if hook is not None:
                     if hook.updated_result is not None:
                         content = self._limit(Message(role="tool", content=hook.updated_result).content)
                     terminate = hook.terminate
-            except (ValidationError, UnicodeError):
+            except ValidationError, UnicodeError:
                 logger.exception("Result hook for %s returned invalid content", call.name)
             except RunCancelled:
                 pass  # 保留取消前已经取得的工具结果。
 
         result = replace(result, content=content)
-        emit(ToolCallEnd(
-            call.id, call.name, status, result.error_code, approval_ms, execution_ms,
-            _safe_diagnostics(result.diagnostics),
-        ))
+        emit(
+            ToolCallEnd(
+                call.id,
+                call.name,
+                status,
+                result.error_code,
+                approval_ms,
+                execution_ms,
+                _safe_diagnostics(result.diagnostics),
+            )
+        )
         return ToolCallResult(call.id, call.name, result, terminate)
 
     def _limit(self, content: ToolContent) -> ToolContent:
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
         encoded = [
-            block["text"][:self.max_text_output_bytes + 1].encode("utf-8")
-            if block["type"] == "text" else None
+            block["text"][: self.max_text_output_bytes + 1].encode("utf-8") if block["type"] == "text" else None
             for block in blocks
         ]
         if sum(len(text) for text in encoded if text is not None) <= self.max_text_output_bytes:

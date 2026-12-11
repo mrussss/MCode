@@ -57,7 +57,9 @@ class SearchArgs(PathArgs):
 class BashArgs(Input):
     command: str = Field(min_length=1, max_length=8192, pattern=r"^[^\x00]+$")
     timeout: int = Field(BASH_SECONDS, ge=1, le=BASH_MAX_SECONDS, description="Foreground run time limit in seconds.")
-    run_in_background: bool = Field(False, description="Return a managed job ID and keep Bash running in its process group.")
+    run_in_background: bool = Field(
+        False, description="Return a managed job ID and keep Bash running in its process group."
+    )
 
 
 class BackgroundJobArgs(Input):
@@ -66,5 +68,8 @@ class BackgroundJobArgs(Input):
 
 class BackgroundStatusArgs(BackgroundJobArgs):
     wait_seconds: int = Field(
-        0, ge=0, le=BACKGROUND_WAIT_SECONDS, description="Wait up to this many seconds for the job to finish.",
+        0,
+        ge=0,
+        le=BACKGROUND_WAIT_SECONDS,
+        description="Wait up to this many seconds for the job to finish.",
     )

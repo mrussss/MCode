@@ -23,15 +23,11 @@ def failure(status: ToolStatus, message: str) -> Execution:
 
 class ToolExecutor:
     def __init__(self, default_timeout_s: float | None = None) -> None:
-        if default_timeout_s is not None and (
-            not math.isfinite(default_timeout_s) or default_timeout_s <= 0
-        ):
+        if default_timeout_s is not None and (not math.isfinite(default_timeout_s) or default_timeout_s <= 0):
             raise ValueError("Default tool timeout must be finite and positive")
         self.default_timeout_s = default_timeout_s
 
-    async def execute(
-        self, tool: ToolSpec[Any], args: BaseModel, context: ToolExecutionContext
-    ) -> Execution:
+    async def execute(self, tool: ToolSpec[Any], args: BaseModel, context: ToolExecutionContext) -> Execution:
         completed: ToolResult | None = None
 
         async def invoke() -> ToolResult:
@@ -69,9 +65,7 @@ class ToolExecutor:
             logger.exception("Tool %s failed", tool.name)
             return failure("error", "Tool execution failed")
 
-    async def execute_batch[T](
-        self, calls: Sequence[Callable[[], Awaitable[T]]], *, parallel_safe: bool
-    ) -> list[T]:
+    async def execute_batch[T](self, calls: Sequence[Callable[[], Awaitable[T]]], *, parallel_safe: bool) -> list[T]:
         if not parallel_safe:
             return [await call() for call in calls]
 

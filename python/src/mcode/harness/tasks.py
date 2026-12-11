@@ -95,16 +95,21 @@ class TaskStore:
     def apply(self, request: TaskInput) -> ToolResult:
         try:
             tasks = self._read()
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return ToolResult("The task list could not be read.", True, "task_read_error")
         if request.action == "list":
             return ToolResult(_TASKS.dump_json(tasks).decode())
 
         if request.action == "create":
             assert request.title is not None
-            tasks.append(Task(
-                id=uuid4(), title=request.title, description=request.description, status=request.status or "pending",
-            ))
+            tasks.append(
+                Task(
+                    id=uuid4(),
+                    title=request.title,
+                    description=request.description,
+                    status=request.status or "pending",
+                )
+            )
         else:
             index = next((index for index, task in enumerate(tasks) if task.id == request.id), None)
             if index is None:
@@ -112,9 +117,12 @@ class TaskStore:
             if request.action == "delete":
                 tasks.pop(index)
             else:
-                tasks[index] = tasks[index].model_copy(update=request.model_dump(
-                    exclude={"id", "action"}, exclude_unset=True,
-                ))
+                tasks[index] = tasks[index].model_copy(
+                    update=request.model_dump(
+                        exclude={"id", "action"},
+                        exclude_unset=True,
+                    )
+                )
         try:
             self._write(tasks)
         except OSError:
@@ -130,7 +138,9 @@ def task_tool(path: Path) -> ToolSpec[TaskInput]:
         return store.apply(args)
 
     return ToolSpec(
-        "todo", "Manage this session's checklist: create, update, list, or delete tasks. "
+        "todo",
+        "Manage this session's checklist: create, update, list, or delete tasks. "
         "Use for multi-step work and update task status as it progresses.",
-        TaskInput, handle,
+        TaskInput,
+        handle,
     )

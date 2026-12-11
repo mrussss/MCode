@@ -53,7 +53,8 @@ def _call_name(call: dict) -> str | None:
 
 
 def extract_file_operations(
-    history: Sequence[ContextMessage], previous: dict[str, str] | None = None,
+    history: Sequence[ContextMessage],
+    previous: dict[str, str] | None = None,
 ) -> FileOperations:
     """从显式文件工具调用中收集去重后的读取和修改路径。"""
     read = list(_parse_blocks((previous or {}).get("critical_context", "")).get("read-files", ()))

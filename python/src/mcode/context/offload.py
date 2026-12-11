@@ -88,7 +88,11 @@ def _write(path: Path, content: str, *, managed: bool) -> None:
     temporary: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False,
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            delete=False,
         ) as file:
             temporary = Path(file.name)
             file.write(content)
@@ -105,8 +109,11 @@ def _write(path: Path, content: str, *, managed: bool) -> None:
 
 
 def offload_tool_outputs(
-    history: Sequence[ContextMessage], directory: Path | str | None,
-    policy: OffloadPolicy | None = None, *, managed: bool = False,
+    history: Sequence[ContextMessage],
+    directory: Path | str | None,
+    policy: OffloadPolicy | None = None,
+    *,
+    managed: bool = False,
 ) -> OffloadResult:
     """落盘失败时保留原始结果，由调用者执行后续硬预算检查。"""
     policy = policy or OffloadPolicy()

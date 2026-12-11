@@ -39,12 +39,18 @@ class BackgroundJob:
             (capture.last_output_at or self.started_at for capture in (self.stdout, self.stderr)),
         )
         result = {
-            "job_id": self.id, "status": self.status, "exit_code": self.exit_code,
+            "job_id": self.id,
+            "status": self.status,
+            "exit_code": self.exit_code,
             "signal": -self.exit_code if self.exit_code is not None and self.exit_code < 0 else None,
-            "elapsed_seconds": round(now - self.started_at, 3), "idle_seconds": round(now - last_output, 3),
-            "stdout": self.stdout.text(), "stdout_truncated": self.stdout.truncated,
-            "stderr": self.stderr.text(), "stderr_truncated": self.stderr.truncated,
-            "stdout_bytes": self.stdout.total_bytes, "stderr_bytes": self.stderr.total_bytes,
+            "elapsed_seconds": round(now - self.started_at, 3),
+            "idle_seconds": round(now - last_output, 3),
+            "stdout": self.stdout.text(),
+            "stdout_truncated": self.stdout.truncated,
+            "stderr": self.stderr.text(),
+            "stderr_truncated": self.stderr.truncated,
+            "stdout_bytes": self.stdout.total_bytes,
+            "stderr_bytes": self.stderr.total_bytes,
         }
         for name, (path, size, truncated) in self.logs.items():
             result[f"{name}_log"] = path

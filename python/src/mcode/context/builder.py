@@ -57,18 +57,30 @@ def complete_exchanges(history: Sequence[ContextMessage]) -> tuple[list[ContextM
             if key in results:
                 visible.append(results[key])
                 continue
-            visible.append(ContextMessage({
-                "role": "tool",
-                "content": "UNKNOWN: The tool execution outcome is unconfirmed. Inspect external state before retrying.",
-                "metadata": {"tool_call_id": key, "tool_name": call.get("name"), "outcome": "unknown"},
-            }, run_id=item.run_id, unknown_tool=True))
+            visible.append(
+                ContextMessage(
+                    {
+                        "role": "tool",
+                        "content": "UNKNOWN: The tool execution outcome is unconfirmed. Inspect external state before retrying.",
+                        "metadata": {"tool_call_id": key, "tool_name": call.get("name"), "outcome": "unknown"},
+                    },
+                    run_id=item.run_id,
+                    unknown_tool=True,
+                )
+            )
     return visible, skipped
 
 
 def turn_starts(history: Sequence[ContextMessage]) -> list[int]:
     return [
-        0, *(i for i, item in enumerate(history) if i and item.message.get("role") == "user"
-             and (history[i - 1].message.get("role") != "user" or history[i - 1].run_id != item.run_id)),
+        0,
+        *(
+            i
+            for i, item in enumerate(history)
+            if i
+            and item.message.get("role") == "user"
+            and (history[i - 1].message.get("role") != "user" or history[i - 1].run_id != item.run_id)
+        ),
     ]
 
 
@@ -76,9 +88,12 @@ _TRUNCATED = "\n[Tool output truncated for the model context]"
 
 
 def fit_tool_outputs(
-    history: list[ContextMessage], budget: int, estimate: Callable[[list[ContextMessage]], int],
+    history: list[ContextMessage],
+    budget: int,
+    estimate: Callable[[list[ContextMessage]], int],
 ) -> list[ContextMessage]:
     """仅在完整请求超过预算硬上限时截断过长的工具输出。"""
+
     def capped(limit: int) -> list[ContextMessage]:
         result = []
         for item in history:
@@ -92,7 +107,8 @@ def fit_tool_outputs(
                 content = [
                     {**part, "text": part["text"][:limit] + _TRUNCATED}
                     if part.get("type") == "text" and len(part["text"]) > limit + len(_TRUNCATED)
-                    else part for part in content
+                    else part
+                    for part in content
                 ]
             result.append(replace(item, message={**item.message, "content": content}))
         return result
@@ -103,8 +119,12 @@ def fit_tool_outputs(
         return [len(part["text"]) for part in content if part.get("type") == "text"]
 
     largest = max(
-        (length for item in history if item.message.get("role") == "tool" and not item.unknown_tool
-         for length in text_lengths(item.message["content"])),
+        (
+            length
+            for item in history
+            if item.message.get("role") == "tool" and not item.unknown_tool
+            for length in text_lengths(item.message["content"])
+        ),
         default=0,
     )
     candidate = capped(0)

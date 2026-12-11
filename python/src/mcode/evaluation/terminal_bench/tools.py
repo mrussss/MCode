@@ -13,15 +13,26 @@ from uuid import uuid4
 from harbor.environments.base import BaseEnvironment, ExecResult
 
 from mcode.coding.tools.inputs import (
-    BACKGROUND_START_SECONDS, BACKGROUND_WAIT_SECONDS, BASH_CLEANUP_SECONDS, BASH_MAX_SECONDS, FILE_BYTES, TEXT_BYTES, BackgroundJobArgs,
-    BackgroundStatusArgs, BashArgs, EditArgs, ListArgs, ReadArgs, SearchArgs, WriteArgs,
+    BACKGROUND_START_SECONDS,
+    BACKGROUND_WAIT_SECONDS,
+    BASH_CLEANUP_SECONDS,
+    BASH_MAX_SECONDS,
+    FILE_BYTES,
+    TEXT_BYTES,
+    BackgroundJobArgs,
+    BackgroundStatusArgs,
+    BashArgs,
+    EditArgs,
+    ListArgs,
+    ReadArgs,
+    SearchArgs,
+    WriteArgs,
 )
 from mcode.coding.tools.process import LOG_BYTES
-from mcode.core.tools.catalog import ToolExecutionContext
-from mcode.core.tools.catalog import ToolRegistry, ToolResult, ToolSpec
+from mcode.core.tools.catalog import ToolExecutionContext, ToolRegistry, ToolResult, ToolSpec
 
 from . import container_files as files
-from .background import HarborBackgroundRunner, _ACTIVE
+from .background import _ACTIVE, HarborBackgroundRunner
 from .capture import CAPTURE, SNAPSHOT, describe_capture
 
 _BASH_OUTPUT = 6 * 1024
@@ -33,7 +44,7 @@ def _bounded(text: str, limit: int = TEXT_BYTES) -> str:
     raw = text.encode()
     footer = b"\n[output truncated]"
     if len(raw) > limit:
-        return raw[:limit - len(footer)].decode(errors="ignore") + footer.decode()
+        return raw[: limit - len(footer)].decode(errors="ignore") + footer.decode()
     return text
 
 
@@ -84,7 +95,12 @@ class HarborToolRegistry(ToolRegistry):
             ("edit", "Apply exact non-overlapping replacements to a container file.", EditArgs, self._edit),
             ("ls", "List the container directory's direct children.", ListArgs, self._ls),
             ("search", "Search text in a container file or directory.", SearchArgs, self._search),
-            ("background_status", "Read a trial background job status and output.", BackgroundStatusArgs, self._background_status),
+            (
+                "background_status",
+                "Read a trial background job status and output.",
+                BackgroundStatusArgs,
+                self._background_status,
+            ),
             ("background_kill", "Stop a trial background job.", BackgroundJobArgs, self._background_kill),
             ("bash", "Run Bash from the initial container directory.", BashArgs, self._bash),
         ):
@@ -92,8 +108,16 @@ class HarborToolRegistry(ToolRegistry):
                 "bash": BASH_MAX_SECONDS + BASH_CLEANUP_SECONDS,
                 "background_status": BACKGROUND_WAIT_SECONDS + 9,
             }.get(name)
-            self.register(ToolSpec(name, description, model, handler, timeout_s=timeout,
-                                   parallel_safe=name in {"read", "ls", "search", "background_status"}))
+            self.register(
+                ToolSpec(
+                    name,
+                    description,
+                    model,
+                    handler,
+                    timeout_s=timeout,
+                    parallel_safe=name in {"read", "ls", "search", "background_status"},
+                )
+            )
 
     def _path(self, path: str) -> str:
         if not path or "\0" in path:
@@ -114,7 +138,7 @@ class HarborToolRegistry(ToolRegistry):
             # 等待暂存操作结束，调用方随后才能安全删除暂存文件。
             try:
                 await asyncio.shield(operation)
-            except (RuntimeError, TimeoutError):
+            except RuntimeError, TimeoutError:
                 pass
             raise
         if result.return_code:
@@ -149,12 +173,12 @@ class HarborToolRegistry(ToolRegistry):
         try:
             await self._perl(files.STAGE, stage)
             for start in range(0, len(data), _SHARD_BYTES):
-                await self._perl(files.APPEND, stage, payload=data[start:start + _SHARD_BYTES])
+                await self._perl(files.APPEND, stage, payload=data[start : start + _SHARD_BYTES])
             await self._perl(files.INSTALL, stage, path, signature)
         finally:
             try:
                 await self._perl(files.CLEANUP, stage)
-            except (RuntimeError, ValueError):
+            except RuntimeError, ValueError:
                 # 命令不可用时仍由 Harbor 回收 trial 容器。
                 pass
 
@@ -189,8 +213,15 @@ class HarborToolRegistry(ToolRegistry):
     async def _search(self, args: SearchArgs, _context) -> ToolResult:
         try:
             glob = fnmatch.translate(args.glob) if args.glob else ""
-            output = await self._perl(files.SEARCH, self._path(args.path), args.pattern, args.glob or "",
-                                      glob, str(args.limit), str(int(args.regex)))
+            output = await self._perl(
+                files.SEARCH,
+                self._path(args.path),
+                args.pattern,
+                args.glob or "",
+                glob,
+                str(args.limit),
+                str(int(args.regex)),
+            )
             return ToolResult(_bounded(output.decode()) if output else "[no matches]")
         except (RuntimeError, ValueError) as exc:
             return ToolResult(f"Search failed: {exc}", True, "search_failed")
@@ -205,10 +236,20 @@ class HarborToolRegistry(ToolRegistry):
     def _job_result(snapshot: dict | None) -> ToolResult:
         if snapshot is None:
             return ToolResult("Background job not found in this trial.", True, "job_not_found")
-        fields = ("job_id", "status", "exit_code", "elapsed_seconds",
-                  "stdout_bytes", "stderr_bytes", "stdout_truncated", "stderr_truncated")
-        return ToolResult(json.dumps(snapshot, ensure_ascii=False),
-                          diagnostics=tuple((key, snapshot[key]) for key in fields if key in snapshot))
+        fields = (
+            "job_id",
+            "status",
+            "exit_code",
+            "elapsed_seconds",
+            "stdout_bytes",
+            "stderr_bytes",
+            "stdout_truncated",
+            "stderr_truncated",
+        )
+        return ToolResult(
+            json.dumps(snapshot, ensure_ascii=False),
+            diagnostics=tuple((key, snapshot[key]) for key in fields if key in snapshot),
+        )
 
     async def _bash(self, args: BashArgs, context: ToolExecutionContext | None) -> ToolResult:
         if args.run_in_background:
@@ -217,7 +258,9 @@ class HarborToolRegistry(ToolRegistry):
                     job_id = await self.background.start(args.command)
                 return self._job_result({"job_id": job_id, "status": "running"})
             except TimeoutError:
-                return ToolResult("Container Bash background launch timed out", True, "timed_out", interrupted="timed_out")
+                return ToolResult(
+                    "Container Bash background launch timed out", True, "timed_out", interrupted="timed_out"
+                )
             except RuntimeError as error:
                 return ToolResult(str(error), True, "bash_failed")
         directory = f"{self._bash_root}/{uuid4().hex}"
@@ -225,10 +268,20 @@ class HarborToolRegistry(ToolRegistry):
         if self._bash_log_count < _MAX_FOREGROUND_LOGS:
             self._bash_log_count += 1
             log_bytes = LOG_BYTES
-        command = shlex.join([
-            "bash", "-c", SNAPSHOT + files.BASH, "bash", directory, str(args.timeout), args.command,
-            CAPTURE, str(_BASH_OUTPUT), str(log_bytes),
-        ])
+        command = shlex.join(
+            [
+                "bash",
+                "-c",
+                SNAPSHOT + files.BASH,
+                "bash",
+                directory,
+                str(args.timeout),
+                args.command,
+                CAPTURE,
+                str(_BASH_OUTPUT),
+                str(log_bytes),
+            ]
+        )
         task = asyncio.create_task(self.environment.exec(command, cwd=self.cwd, timeout_sec=args.timeout + 8))
         interruption = None
         try:
@@ -276,9 +329,11 @@ class HarborToolRegistry(ToolRegistry):
                 parts.append(f"{name} log ({size} captured bytes{', partial' if partial else ''}): {path}")
                 diagnostics.extend(((f"{name}_log_id", str(PurePosixPath(path).relative_to(self._bash_root))),))
         return ToolResult(
-            "\n".join(parts), interruption is not None or status != 0,
+            "\n".join(parts),
+            interruption is not None or status != 0,
             interruption or ("nonzero_exit" if status else None),
-            interruption, tuple(diagnostics),
+            interruption,
+            tuple(diagnostics),
         )
 
     async def _stop_bash(self, directory: str, task: asyncio.Task[ExecResult]) -> ExecResult | None:
@@ -286,11 +341,11 @@ class HarborToolRegistry(ToolRegistry):
         try:
             async with asyncio.timeout(5):
                 await self.environment.exec(cleanup, cwd=self.cwd, timeout_sec=5)
-        except (RuntimeError, TimeoutError):
+        except RuntimeError, TimeoutError:
             pass
         try:
             async with asyncio.timeout(3):
                 return await asyncio.shield(task)
-        except (RuntimeError, TimeoutError):
+        except RuntimeError, TimeoutError:
             task.cancel()
             return None

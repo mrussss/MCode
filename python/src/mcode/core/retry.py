@@ -33,8 +33,7 @@ class AutoRetryPolicy:
 
     def __post_init__(self) -> None:
         if self.max_retries < 0 or any(
-            not math.isfinite(value) or value < 0
-            for value in (self.base_delay_ms, self.max_delay_ms, self.jitter)
+            not math.isfinite(value) or value < 0 for value in (self.base_delay_ms, self.max_delay_ms, self.jitter)
         ):
             raise ValueError("Retry settings must be finite and nonnegative")
         if not math.isfinite(self.budget_s) or self.budget_s <= 0:

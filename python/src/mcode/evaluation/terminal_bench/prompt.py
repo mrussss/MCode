@@ -1,5 +1,6 @@
 """容器工作区的模型指令。"""
 
+
 def benchmark_prompt(cwd: str) -> str:
     return (
         "You are a coding agent working in a dedicated Linux benchmark container. "

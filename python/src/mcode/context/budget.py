@@ -21,8 +21,12 @@ class BudgetPolicy:
     recent_ratio: float = 0.50
 
     def __post_init__(self) -> None:
-        if (self.unknown_context_window <= 0 or not 0 <= self.safety_margin_ratio < 1
-                or not 0 < self.recent_ratio < 1 or not 0 < self.target_ratio < self.soft_ratio < 1):
+        if (
+            self.unknown_context_window <= 0
+            or not 0 <= self.safety_margin_ratio < 1
+            or not 0 < self.recent_ratio < 1
+            or not 0 < self.target_ratio < self.soft_ratio < 1
+        ):
             raise ValueError("Invalid context budget policy")
 
     def resolve(self, request: ContextRequest) -> tuple[ContextBudget, tuple[str, ...]]:
@@ -33,6 +37,10 @@ class BudgetPolicy:
         if request.max_output_tokens <= 0 or available <= 0:
             raise ContextBudgetExceeded("The context window cannot accommodate the output reserve and safety margin")
         return ContextBudget(
-            window, request.max_output_tokens, margin, available,
-            max(1, int(available * self.soft_ratio)), max(1, int(available * self.target_ratio)),
+            window,
+            request.max_output_tokens,
+            margin,
+            available,
+            max(1, int(available * self.soft_ratio)),
+            max(1, int(available * self.target_ratio)),
         ), warnings

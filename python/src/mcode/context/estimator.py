@@ -20,10 +20,12 @@ def _without_image_data(message: dict) -> dict:
     content = message.get("content")
     if not isinstance(content, list):
         return message
-    return {**message, "content": [
-        {**part, "data": "x"} if part.get("type") == "image" and part.get("data") else part
-        for part in content
-    ]}
+    return {
+        **message,
+        "content": [
+            {**part, "data": "x"} if part.get("type") == "image" and part.get("data") else part for part in content
+        ],
+    }
 
 
 def _wire_chars(payload: dict) -> int:
@@ -50,8 +52,12 @@ def _wire_chars(payload: dict) -> int:
             images += 1
             return {**value, "inlineData": {k: v for k, v in value["inlineData"].items() if k != "data"}}
         # 工具参数和 Schema 按数据计数，即使其中包含类似图片字段的键。
-        return {key: item if key in {"tools", "tool_calls", "input", "functionCall", "functionResponse", "metadata"}
-                else redact(item) for key, item in value.items()}
+        return {
+            key: item
+            if key in {"tools", "tool_calls", "input", "functionCall", "functionResponse", "metadata"}
+            else redact(item)
+            for key, item in value.items()
+        }
 
     serialized = json.dumps(redact(payload), allow_nan=False, ensure_ascii=False, separators=(",", ":"))
     return len(serialized) + images * IMAGE_EQUIVALENT_CHARS
@@ -65,16 +71,23 @@ class TokenEstimator:
 
     def count_chars(self, request: ContextRequest, messages: list[dict]) -> int:
         try:
-            inputs = [{"role": role, "content": text} for role, text in (
-                ("system", request.system_prompt), ("developer", request.developer_prompt),
-            ) if text]
+            inputs = [
+                {"role": role, "content": text}
+                for role, text in (
+                    ("system", request.system_prompt),
+                    ("developer", request.developer_prompt),
+                )
+                if text
+            ]
             inputs.extend(_without_image_data(message) for message in messages)
             provider = PROVIDER_REGISTRY.get(request.provider)
             if provider is None:
                 # 独立 Context 调用方可能没有 Provider 序列化器。
                 payload = {"messages": inputs, "tools": request.tool_schemas}
             else:
-                payload = provider.model_input([Message.model_validate(message) for message in inputs], request.tool_schemas)
+                payload = provider.model_input(
+                    [Message.model_validate(message) for message in inputs], request.tool_schemas
+                )
             return _wire_chars(payload)
         except Exception as error:
             raise ContextEstimationError("Could not estimate the model request") from error

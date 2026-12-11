@@ -154,13 +154,28 @@ class CompactionEntry(Entry, CompactionData):
 
 type HistoryEntry = MessageEntry | CompactionEntry
 type SessionRecord = (
-    SessionCreated | BranchCreated | BranchHeadMoved | ActiveBranchChanged
-    | RunStarted | RunFinished | RunInterrupted | TailRecovered | HistoryEntry
+    SessionCreated
+    | BranchCreated
+    | BranchHeadMoved
+    | ActiveBranchChanged
+    | RunStarted
+    | RunFinished
+    | RunInterrupted
+    | TailRecovered
+    | HistoryEntry
 )
 RECORD = TypeAdapter(
     Annotated[
-        SessionCreated | BranchCreated | BranchHeadMoved | ActiveBranchChanged
-        | RunStarted | RunFinished | RunInterrupted | TailRecovered | MessageEntry | CompactionEntry,
+        SessionCreated
+        | BranchCreated
+        | BranchHeadMoved
+        | ActiveBranchChanged
+        | RunStarted
+        | RunFinished
+        | RunInterrupted
+        | TailRecovered
+        | MessageEntry
+        | CompactionEntry,
         Field(discriminator="record_type"),
     ]
 )

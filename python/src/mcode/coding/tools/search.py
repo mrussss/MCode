@@ -83,12 +83,22 @@ def _matches_glob(path: Path, glob: str) -> bool:
 
 
 async def _rg(
-    executable: str, path: Path, args: SearchArgs, context: ToolExecutionContext,
+    executable: str,
+    path: Path,
+    args: SearchArgs,
+    context: ToolExecutionContext,
 ) -> ToolResult:
     argv = [
-        executable, "--no-config", "--color=never", "--line-number", "--with-filename",
-        "--no-heading", "--max-columns=1024", "--max-columns-preview",
-        "--max-filesize=16M", "--threads=2",
+        executable,
+        "--no-config",
+        "--color=never",
+        "--line-number",
+        "--with-filename",
+        "--no-heading",
+        "--max-columns=1024",
+        "--max-columns-preview",
+        "--max-filesize=16M",
+        "--threads=2",
     ]
     if not args.regex:
         argv.append("--fixed-strings")
@@ -102,6 +112,7 @@ async def _rg(
     label = f"Search: {path} (files up to 16 MiB)"
     binary_diagnostic = os.fsencode(path.name) + b": binary file matches (found "
     async with foreground(argv, str(path if directory else path.parent), context) as process:
+
         async def errors() -> str:
             tail = bytearray()
             while chunk := await process.stderr.read(8192):
@@ -217,7 +228,7 @@ def _literal_search(path: Path, args: SearchArgs, context: ToolExecutionContext)
                 for match in scan(candidate, relative):
                     if not results.add(match):
                         break
-            except (ValueError, FileNotFoundError, PermissionError):
+            except ValueError, FileNotFoundError, PermissionError:
                 skipped += 1
             if results.truncated:
                 break
@@ -229,7 +240,9 @@ def _literal_search(path: Path, args: SearchArgs, context: ToolExecutionContext)
         notes.append(f"skipped {skipped_lines} lines exceeding the fallback line size")
     if results.truncated:
         notes.append("results truncated")
-    return results.finish(label, "No matches found in the searched data.", note=f"[{'; '.join(notes)}]" if notes else "")
+    return results.finish(
+        label, "No matches found in the searched data.", note=f"[{'; '.join(notes)}]" if notes else ""
+    )
 
 
 async def search_files(args: SearchArgs, context: ToolExecutionContext, policy: CodingPolicy) -> ToolResult:

@@ -6,8 +6,19 @@ from pathlib import Path
 
 from .errors import InvalidBranchOperationError, SessionBusyError, SessionPersistenceError
 from .models import (
-    ActiveBranchChanged, BranchCreated, BranchInfo, CompactionData, CompactionEntry, MessageEntry,
-    RunFinished, RunStarted, SessionInfo, SessionRecord, SessionSnapshot, SessionTreeSnapshot, new_id,
+    ActiveBranchChanged,
+    BranchCreated,
+    BranchInfo,
+    CompactionData,
+    CompactionEntry,
+    MessageEntry,
+    RunFinished,
+    RunStarted,
+    SessionInfo,
+    SessionRecord,
+    SessionSnapshot,
+    SessionTreeSnapshot,
+    new_id,
 )
 from .storage import SessionStorage
 from .tree import SessionTree
@@ -44,38 +55,58 @@ class Session:
             raise SessionBusyError("Session run does not match the requested operation")
 
     async def append_message(
-        self, message: dict, *, run_id: str | None = None, commit_id: str, sequence: int | None = None,
+        self,
+        message: dict,
+        *,
+        run_id: str | None = None,
+        commit_id: str,
+        sequence: int | None = None,
     ) -> MessageEntry:
         async with self._lock:
             self._ensure_open()
             branch = self._tree.branch()
             previous = self._tree.commits.get(commit_id)
             if previous is not None:
-                if (previous.run_id != run_id or previous.branch_id != branch.branch_id
-                        or previous.message != message or (sequence is not None and sequence != previous.sequence)):
+                if (
+                    previous.run_id != run_id
+                    or previous.branch_id != branch.branch_id
+                    or previous.message != message
+                    or (sequence is not None and sequence != previous.sequence)
+                ):
                     raise InvalidBranchOperationError("Commit ID already belongs to a different message")
                 return previous.model_copy(deep=True)
             self._require_run(run_id)
             entry = MessageEntry(
-                session_id=self.session_id, branch_id=branch.branch_id, parent_id=branch.head_entry_id,
-                message=deepcopy(message), run_id=run_id, commit_id=commit_id,
+                session_id=self.session_id,
+                branch_id=branch.branch_id,
+                parent_id=branch.head_entry_id,
+                message=deepcopy(message),
+                run_id=run_id,
+                commit_id=commit_id,
                 sequence=self._tree.next_sequence if sequence is None else sequence,
             )
             await self._save(entry)
             return entry.model_copy(deep=True)
 
     async def append_compaction(
-        self, compaction: CompactionData, *, run_id: str | None = None, branch_id: str | None = None,
+        self,
+        compaction: CompactionData,
+        *,
+        run_id: str | None = None,
+        branch_id: str | None = None,
     ) -> CompactionEntry:
         async with self._lock:
             self._ensure_open()
             self._require_run(run_id)
             branch = self._tree.branch()
-            if ((branch_id is not None and branch.branch_id != branch_id)
-                    or compaction.source_head_entry_id != branch.head_entry_id):
+            if (
+                branch_id is not None and branch.branch_id != branch_id
+            ) or compaction.source_head_entry_id != branch.head_entry_id:
                 raise InvalidBranchOperationError("Session changed during compaction")
             entry = CompactionEntry(
-                session_id=self.session_id, branch_id=branch.branch_id, parent_id=branch.head_entry_id,
+                session_id=self.session_id,
+                branch_id=branch.branch_id,
+                parent_id=branch.head_entry_id,
                 **compaction.model_dump(),
             )
             await self._save(entry)
@@ -86,7 +117,9 @@ class Session:
             self._ensure_open()
             branch = self._tree.branch(branch_id)
             return SessionSnapshot(
-                info=self._tree.info, branch=branch, entries=self._tree.path(branch.head_entry_id),
+                info=self._tree.info,
+                branch=branch,
+                entries=self._tree.path(branch.head_entry_id),
                 interrupted_runs=tuple(run for run in self._tree.interrupted if run.branch_id == branch.branch_id),
             ).model_copy(deep=True)
 
@@ -99,7 +132,8 @@ class Session:
         async with self._lock:
             self._ensure_open()
             return SessionTreeSnapshot(
-                info=self._tree.info, branches=tuple(self._tree.branches.values()),
+                info=self._tree.info,
+                branches=tuple(self._tree.branches.values()),
                 entries=tuple(self._tree.entries.values()),
             ).model_copy(deep=True)
 
@@ -116,8 +150,12 @@ class Session:
             active = self._tree.branch()
             parent = active.branch_id if entry in self._tree.path(active.head_entry_id) else entry.branch_id
             record = BranchCreated(
-                session_id=self.session_id, branch_id=new_id(), parent_branch_id=parent,
-                from_entry_id=entry_id, name=name or ("rewind" if activate else "fork"), activate=activate,
+                session_id=self.session_id,
+                branch_id=new_id(),
+                parent_branch_id=parent,
+                from_entry_id=entry_id,
+                name=name or ("rewind" if activate else "fork"),
+                activate=activate,
             )
             await self._save(record)
             return self._tree.branch(record.branch_id)
@@ -143,7 +181,9 @@ class Session:
             branch = self._tree.branch()
             await self._save(RunStarted(session_id=self.session_id, run_id=run_id, branch_id=branch.branch_id))
             return SessionSnapshot(
-                info=self._tree.info, branch=branch, entries=self._tree.path(branch.head_entry_id),
+                info=self._tree.info,
+                branch=branch,
+                entries=self._tree.path(branch.head_entry_id),
             ).model_copy(deep=True)
 
     async def finish_run(self, run_id: str, status: str, reason: str) -> None:

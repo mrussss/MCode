@@ -168,7 +168,10 @@ def _discard(temporary: Path | None, created: list[Path]) -> None:
 
 
 def _stage(
-    path: Path, data: bytes, before: os.stat_result | None, check_target: Callable[[], Path],
+    path: Path,
+    data: bytes,
+    before: os.stat_result | None,
+    check_target: Callable[[], Path],
 ) -> tuple[Path, list[Path]]:
     created = []
     temporary = None
@@ -199,8 +202,11 @@ def _stage(
 
 
 async def _commit(
-    path: Path, data: bytes, before: os.stat_result | None,
-    check_target: Callable[[], Path], context: ToolExecutionContext,
+    path: Path,
+    data: bytes,
+    before: os.stat_result | None,
+    check_target: Callable[[], Path],
+    context: ToolExecutionContext,
 ) -> None:
     if context.cancellation_token.is_cancelled():
         raise RunCancelled()

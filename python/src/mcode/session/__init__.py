@@ -5,6 +5,12 @@ from .models import BranchInfo, CompactionData, CompactionEntry, MessageEntry, S
 from .store import SessionStore
 
 __all__ = [
-    "BranchInfo", "CompactionData", "CompactionEntry", "MessageEntry", "Session", "SessionInfo",
-    "SessionSnapshot", "SessionStore",
+    "BranchInfo",
+    "CompactionData",
+    "CompactionEntry",
+    "MessageEntry",
+    "Session",
+    "SessionInfo",
+    "SessionSnapshot",
+    "SessionStore",
 ]
