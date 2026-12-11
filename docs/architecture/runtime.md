@@ -6,6 +6,9 @@ MCode 在 Python 3.15 上运行。本地检查的 My-Pi-Agent 参考版本为
 会话记录和历史条目使用 UUID，历史路径通过父条目链接串接，会话日志采用带版本号的 JSONL 格式。
 Core 接口接收两个独立回调，一个负责提交带序号的消息，调用方会等待提交完成，另一个负责准备模型视图。
 Harness 提供本次运行的标识，并将两个回调绑定到当前会话。
+`harness/run.py` 提供通用 Harness，`harness/rpc.py` 是独立的终端产品装配入口，负责绑定 Coding Runtime、会话、模型与审批。
+Core 只通过通用工具契约和回调执行双层循环，Events 负责观测，Hooks 负责受控干预。
+Coding Runtime 实现工作区与权限规则，Harbor Adapter 在容器中实现工具并复用 Harness。
 
 历史树按日志顺序重放。每个分支都有自己的头节点。派生分支共享祖先条目，回退则用一条记录创建并激活新分支。
 遇到重复 ID 或无效链接时，重放会停止。
@@ -35,7 +38,28 @@ TypeScript 的 `KernelBridge` 为这些操作提供带类型的方法。
 
 初始化时默认打开新的持久化会话。传入 `resume` 和会话 UUID 可恢复指定会话，
 `continue_session` 用于继续最近的会话，`no_session` 用于仅在内存中维护对话。
-`MCODE_SESSION_DIR` 可覆盖会话存储目录。
+`MCODE_SESSION_DIR` 可覆盖会话存储目录。相对值在创建 SessionStore 时按 Python 内核的启动目录解析。默认 TUI 内核由 `tui/src/client.ts` 在 `python/` 启动，建议使用绝对路径。
+
+## 配置与请求预算
+
+默认 Provider 为 `openai`，启动时可使用 `--model` 或 `MCODE_MODEL` 指定模型。RPC 的 `initialize.model` 优先于环境变量。TUI 提供 OpenAI、Anthropic 和 DeepSeek 的常用配置，独立 SDK 还保留 Antigravity Provider，用于已有认证和兼容线路。
+
+| 配置 | 解析与用途 |
+| --- | --- |
+| `MCODE_API_KEY`、`MCODE_BASE_URL` | 优先使用通用变量，未设置时读取对应的 `<PROVIDER>_API_KEY`、`<PROVIDER>_BASE_URL` |
+| `MCODE_THINKING`、`--thinking` | DeepSeek 支持 `off`、`low`、`high`、`max`。初始化显式传值优先，交互中可用 `/thinking` 修改 |
+| `MCODE_CONTEXT_WINDOW`、`MCODE_MAX_OUTPUT_TOKENS` | 可由 RPC `context_window`、`max_output_tokens` 覆盖，取正整数。窗口未知时回退到 16,384 Token，默认预留输出 4,096 Token |
+| `MCODE_REQUEST_DEADLINE_SECONDS` | 正整数，单次异步模型请求的总时限，默认 300 秒 |
+| `MCODE_RUN_DEADLINE_SECONDS` | 正整数，可选。一次提交及其排队 Follow-up 共用此期限。后续独立提交重新计时 |
+| `MCODE_TASKS=1`、`MCODE_TRACE=1` | 分别启用可选会话任务工具和本地 Trace |
+| `MCODE_USER_SKILLS_DIR`、`MCODE_SYSTEM_PROMPT` | 指定用户技能目录和宿主追加指令 |
+| `MCODE_SESSION_DIR` | 覆盖默认会话根 `~/.mcode/sessions` |
+
+默认网络超时分别为建连 15 秒、连接池 10 秒、写入 30 秒、读取间隔 120 秒。显式传给独立 SDK 的 `Config(timeout=...)` 将同一个标量用于各网络阶段。OpenAI 与 Anthropic 使用锁定 SDK 的 HTTPX2 配置，Antigravity 原生线路使用 HTTPX。旧标量配置和独立 SDK 的同步 API 继续使用网络阶段超时。总请求期限按单调时钟计时，适用于异步流与摘要请求，持续收到数据也不会刷新期限。
+
+终端和 Harbor 由 Harness 负责模型重试，装配时将 SDK 自身重试关闭。单组模型请求含初次尝试和最多三次重试，总预算 600 秒，受 Run 剩余时间约束。退避含 jitter，并尊重预算内的 Retry-After。网络读写错误和特定限流或服务端错误可重试，鉴权、无效参数、上下文超限和明确的余额不足直接失败。重试仅替换尚未提交的模型尝试。
+
+Run 到期时停止开启新的模型与工具调用，取消当前等待并完成资源回收和终态写入。会话终态为 `cancelled`，停止原因是 `deadline_exceeded`。Harbor 仅在宿主显式设置 `MCODE_HARBOR_RUN_DEADLINE_SECONDS` 时使用 Run 期限，仍保留 120 秒的独立网络配置。正式归档的参数以被测提交为准。
 
 ## 验证
 
@@ -96,8 +120,8 @@ Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillMan
 设置 `MCODE_TRACE=1` 可在 `~/.mcode/logs/<run-id>.jsonl` 生成诊断记录。
 每个文件保留有序白名单事件和运行汇总。Trace 默认关闭，写入失败时通过 stderr 诊断。
 `attempt_elapsed_ms` 包含模型请求和消息提交，`tool_call_elapsed_ms` 包含工具准备、
-审批、执行和结果处理。耗时从 Observer 收到对应事件时开始观测，Usage 保留 Provider
-原始整数字段。缺少起始事件时耗时为 `null`。
+审批、执行和结果处理。审批与执行阶段另有单独的时长字段。工具诊断包括超时、退出码、信号、采集字节数、截断、日志 ID 和后台 Job ID 等可用字段。
+Trace 省略完整命令、原始输出、环境变量、Prompt 和绝对日志路径。模型尝试包括每次失败及计划的退避时长。Usage 保留 Provider 原始整数字段，并标明已报告、部分已获得或未知。缺少起始事件时耗时为 `null`。
 
 从 `python/` 运行 `PYTHONPATH=src .venv/bin/python scripts/benchmark_trace.py`。
 本机模拟每轮 100 个流式增量，各比较 100 个 Run。关闭时 P50 / P95 为 0.440 / 0.609 ms，
@@ -115,9 +139,11 @@ Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillMan
 - 显式设置 `autonomous` 后，允许普通 Shell 和工作区内已识别的文件操作。工作区外文件操作仍逐次审批。Shell 以当前账户权限执行，工作目录和审批只提供应用层控制。
 - `search` 优先使用系统 ripgrep，跳过大于 16 MiB 的文件。标准库回退支持字面搜索，并给出范围受限时的部分结果。
 - `read` 每页最多返回 2,000 行和 44 KiB 文本。偏移扫描最多处理 16 MiB。`edit` 支持不超过 1 MiB 的 UTF-8 文件，通过同目录临时文件原子提交。
-- `bash` 在 POSIX 上使用独立进程组，超时默认 120 秒。stdout 和 stderr 各保留至多 7 KiB 原始输出。超时或取消时会清理受控进程组。
+- `bash` 在 POSIX 上使用独立进程组，前台默认 120 秒，显式上限 600 秒。外层另留清理预算。前台每路 stdout、stderr 保留 6 KiB 的原始字节预览额度，长输出含首尾、遗漏字节数和少量诊断行。超时和取消会清理受控进程组，并尽量返回已采集的输出。
+- 超过预览阈值时，每路日志保留最多 128 KiB 原始前缀。会话前台日志位于私有的 `tool-results/<session_id>/process-logs/`，删除会话时一并清理。无持久化会话以及本地后台日志使用 Runtime 临时目录，退出或重绑时清理。每个日志目录最多 128 个文件，达到上限或写入失败时继续提供有界预览。日志引用遵循工作区外读取审批。
+- Harbor 的日志引用指向 trial 容器。后台日志由 Job 记录持有，随记录淘汰或 trial 结束清理。前台日志按 trial 限额保留。历史评测成绩对应原工具 Schema 和原始调用记录。
 
-本地一次测量使用 512 个约 32 KiB 的文本文件及一个 64 MiB 的超长行文件。
+历史测量使用旧的尾部采集实现，基准包含 512 个约 32 KiB 的文本文件及一个 64 MiB 的超长行文件。
 下表仅计工具本身，Python 峰值增量由 `tracemalloc` 记录，不含子进程内存。
 
 | 场景 | 耗时 | 结果大小 | Python 峰值增量 |
@@ -140,10 +166,8 @@ Prompt 只包含技能名称、描述和文件路径。宿主可调用 `SkillMan
 Bash 退出时会回收仍在同一进程组的子进程，即使它们还持有 stdout 或 stderr。
 主动另建进程组或会话的进程超出该回收范围。
 
-`background_status` 返回状态、退出码及每个输出流的最近 4 KiB，
-并分别报告 stdout 和 stderr 是否截断。最多同时运行 16 个任务，
-共保留至多 128 条记录。达到记录上限时先淘汰最早启动的已结束任务。
-状态保留在内核内存中，由模型主动查询。
+`background_status` 返回状态、退出码、运行时长和每路输出的字节数、截断标记及 4 KiB 首尾预览预算。任务运行中可以观察静默时长。查询默认立即返回，`wait_seconds` 可在 0–20 秒内等待任务结束，取消等待只停止查询。后台 Bash 启动调用有单独时限，进程本身可以继续运行。
+最多同时运行 16 个任务，共保留至多 128 条记录。达到记录上限时先淘汰最早启动的已结束任务。状态保留在所属 Runtime 的内存中，对话恢复使用当前工作区，也不会恢复进程或回滚文件。
 取消与自然退出重叠时，以 Bash 实际退出码为准。取消清理期间直接收到
 `SIGTERM` 或 `SIGKILL` 退出的 Bash 标记为 `cancelled`。命令捕获信号并显式
 返回退出码时，按该退出码记录 `completed` 或 `failed`。

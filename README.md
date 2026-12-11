@@ -22,27 +22,11 @@
   <a href="docs/README.md">文档</a>
 </p>
 
-## 在终端里做什么
+## 核心能力与验证
 
-| 场景 | MCode 的做法 |
-| --- | --- |
-| 理解一个陌生仓库 | 用 `ls`、`search` 和 `read` 找到入口与调用路径，在终端流式呈现回答 |
-| 修复问题并运行测试 | 用 `edit`、`write` 和 `bash` 修改与验证，默认模式下由你逐次审批 |
-| 任务进行中改变方向 | 用 Steering 注入新要求，用 Follow-up 排队下一项任务，或按 `Esc` 取消 |
-| 从同一段历史试两种方案 | 用 `/fork` 创建分支，用 `/branch` 切换，也可以通过 `/tree` 选择节点回退 |
-| 持续处理长会话 | 在模型输入接近预算时生成上下文摘要，会话历史以 JSONL 保存在 `~/.mcode/sessions` |
-| 让构建、测试或开发服务器继续跑 | 后台 Bash 返回 Job ID，Agent 可以同时查代码，之后再查状态、退出码和日志尾部 |
-
-### 🏆 一次修复怎么推进
-
-从失败现象出发，把同一条任务从定位推进到验证。刚进入仓库时，可以先从这条提示词开始。
-
-> 定位这个项目的测试入口，找出与当前改动最相关的测试，先说明要检查什么，再运行检查并报告实际结果。
-
-1. **定位**。用 `ls` 获取模块轮廓，用 `search` 找入口或报错位置，再用 `read` 查看上下文。
-2. **修改**。确认要改的范围以后，用 `edit` 做精确替换。审批会展示工具和目标，你可以逐次批准。
-3. **验证**。短检查直接在前台运行。预计耗时较长的测试或构建可以在后台启动，期间继续读代码，再通过 Job ID 回看结果。
-4. **继续探索**。通过会话树回到某一步，分叉尝试另一种方案。会话分支管理的是对话历史。工作区文件的版本和回退由 Git 管理。
+- **三层 Agent Harness**。Core 执行双层 ReAct 循环，Harness 负责运行与会话生命周期，Coding Runtime 装配工具和权限。Steering 和 Follow-up 分别处理执行中指令和后续任务。只读 Events 用于观测，Hooks 用于受控干预。基线 `9426298` 的 12 项受控场景各运行 10 轮，共 **120/120** 通过。 [运行时验证](docs/architecture/runtime.md#运行时可靠性验证)
+- **缓存友好的上下文与树状会话**。追加式 JSONL 保存完整历史，Fork/Rewind 管理对话分支。模型视图使用工具输出落盘和结构化摘要，持久化压缩边界划分 Epoch，保留同一 Epoch 的稳定前缀。历史真实模型实验中，六段 JSON 摘要的事实召回为 **95.00%**。正式评测记录约 **3.90 亿输入 Token**，加权缓存命中率为 **97.91%**。 [摘要实验](docs/archive/context-management/real-model-evaluation.md) · [缓存统计](docs/terminal-bench/results/FINAL_REPORT.md#输入-token-缓存命中率)
+- **可追溯的 Terminal-Bench 2.1 评测**。历史版本 `24ec62e` 使用 Harbor、Docker 和 DeepSeek V4.1 Flash 百炼北京路由完成 89 题评测。按环境修复规则复核，正式 Pass@1 为 **77/89（86.52%）**。 [正式报告](docs/terminal-bench/results/FINAL_REPORT.md) · [逐题证据与离线核验](docs/terminal-bench/README.md)
 
 ## 快速开始
 
@@ -61,7 +45,7 @@ npm --prefix tui run build
 
 先创建一个 API Key。示例使用 DeepSeek 官方的 `deepseek-flash` 模型。 [API Key 管理](https://platform.deepseek.com/api_keys) · [DeepSeek 官方模型](https://api-docs.deepseek.com/quick_start/pricing/)
 
-在仓库外创建配置文件，再用编辑器填入下面的内容。
+在仓库外创建配置文件，再用编辑器填入下面的内容。提交任务发起真实模型请求，供应商可能收费。
 
 ```bash
 mkdir -p "$HOME/.config/mcode"
@@ -110,7 +94,7 @@ source "$HOME/.config/mcode/deepseek.env"
 | `MCODE_SESSION_DIR` | 自定义会话目录，默认是 `~/.mcode/sessions` |
 | `MCODE_TRACE=1` | 为本次运行启用本地诊断，输出到 `~/.mcode/logs` |
 
-终端命令继承当前 shell 的环境变量。启动前用 `source` 加载配置文件。模型请求在提交任务时发出。
+终端命令继承当前 shell 的环境变量。启动前用 `source` 加载配置文件。 [完整配置、优先级与超时](docs/architecture/runtime.md#配置与请求预算)
 
 ## 终端操作
 
@@ -137,35 +121,15 @@ source "$HOME/.config/mcode/deepseek.env"
 
 ## 后台任务
 
-### ⚙️ 长命令启动后，先做别的
+前台 Bash 默认 120 秒，可用 `timeout` 指定最多 600 秒。为构建、测试或服务设置 `run_in_background: true` 时，启动后马上返回 Job ID。用 `background_status` 查询状态、退出码和输出，或传 `wait_seconds`（最多 20 秒）等待完成。用 `background_kill` 停止该任务。
 
-前台 `bash` 会等待命令结束。后台 `bash` 在进程启动后就返回 Job ID，测试、构建或开发服务器可以继续运行。可以用下面的提示词试一下。
+> 在后台运行 `pytest -q`。运行期间查看最近修改的代码，等待测试退出后再汇报结果。
 
-> 在后台运行 `pytest -q`，把 Job ID 告诉我。运行期间先检查最近改动涉及的代码。然后查测试状态，等拿到实际退出码再汇报。
-
-Agent 通过三个工具操作同一份后台任务记录。
-
-| 工具 | 参数示例 | 返回 |
-| --- | --- | --- |
-| `bash` | `{"command":"pytest -q","run_in_background":true}` | Job ID 和启动状态 |
-| `background_status` | `{"job_id":"<刚返回的 Job ID>"}` | 当前状态、退出码、stdout 和 stderr 尾部 |
-| `background_kill` | `{"job_id":"<刚返回的 Job ID>"}` | 停止指定进程组并返回更新后的状态 |
-
-状态为 `running`、`completed`、`failed` 或 `cancelled`。运行中的退出码为空。每个输出流保留最近 **4 KiB**，截断字段会标明输出是否超过了这个范围。长时间运行的开发服务器也可以用同样的方式启动和停止。
-
-| 发生了什么 | 后台任务怎么处理 |
-| --- | --- |
-| 启动命令的工具调用返回，或本次 Run 正常完成 | 继续运行。后续 Run 可用同一个 Job ID 查询 |
-| 用户取消当前 Run | 回收这个 Run 启动的后台进程组 |
-| 指定 Job ID 停止任务 | 回收指定任务的进程组 |
-| 切换工作区或重新绑定权限模式 | 回收旧 Coding Runtime 持有的任务 |
-| 正常退出 CLI 或关闭 RPC 输入 | 回收所有活动进程组 |
-
-前台 Bash 默认最多运行 120 秒。后台启动使用同一个 Bash 工具入口，任务本身会运行到自行结束或被取消。状态保存在当前 Python 内核的内存中，Agent 主动查询结果。默认允许 16 个活动任务，并保留最近的有界任务记录。 [后台进程生命周期](docs/architecture/runtime.md#后台进程)
+正常结束 Run 后，同一 Runtime 中的后台任务还可继续运行。取消 Run 会回收该 Run 新启动的任务，退出或重新绑定 Runtime 会清理旧实例持有的任务。 [后台状态、输出和生命周期](docs/architecture/runtime.md#后台进程)
 
 ### 🛡️ 权限与工作区
 
-默认 `review` 模式允许工作区内的只读文件操作，写入、编辑、Bash 和工作区外的文件操作需要审批。显式选择 `--mode autonomous` 后，普通 Bash 命令以当前账户权限运行。获批的 Bash 会继承启动环境。
+默认 `review` 模式允许工作区内的只读文件操作，写入、编辑、Bash 和工作区外的文件操作需要审批。显式选择 `--mode autonomous` 后，普通 Bash 命令直接运行。获准的 Bash 在两种模式下均使用当前账户权限并继承启动环境，审批提供应用层门禁，Bash 无 OS 沙箱。
 
 后台启动经过同一套 Bash 审批。状态查询是只读操作，`review` 模式下停止任务也会请求审批。Job ID 只在创建它的 Coding Runtime 内有效。
 
@@ -176,10 +140,12 @@ Agent 通过三个工具操作同一份后台任务记录。
 ```mermaid
 flowchart LR
     TUI["Terminal UI<br/>TypeScript · Pi TUI"] <-->|"stdio · JSON-RPC"| RPC["RPC Kernel<br/>Python"]
-    RPC --> H["Harness & Core"]
-    H --> MODEL["Model providers<br/>DeepSeek · OpenAI · Anthropic"]
-    H --> TOOLS["Coding Runtime<br/>Tools · Permissions · Skills"]
+    RPC --> H["Generic Harness<br/>Run lifecycle"]
+    RPC --> TOOLS["Coding Runtime<br/>Tools · Permissions · Skills"]
+    H --> C["Core<br/>ReAct · events · hooks"]
     H --> SESSION["Session & Context<br/>Branch history · Compaction"]
+    C --> MODEL["Model SDK<br/>DeepSeek · OpenAI · Anthropic"]
+    TOOLS -->|"tool and policy contracts"| C
 ```
 
 | 目录 | 职责 |
@@ -208,7 +174,10 @@ MCode 使用 DeepSeek V4.1 Flash（阿里云百炼北京路由）评测了 89 �
 ## 开发与验证
 
 ```bash
-(cd python && uv run --locked pytest)
+(cd python && uv sync --locked --group eval)
+(cd python && uv run --no-sync ruff check src/mcode)
+(cd python && uv run --no-sync ruff format --check src/mcode)
+(cd python && uv run --no-sync pytest)
 npm --prefix tui test
 ```
 
@@ -220,4 +189,4 @@ npm --prefix tui test
 
 遇到工具或会话问题时，可用 `MCODE_TRACE=1 ./tui/bin/mcode.js` 重现，再检查 `~/.mcode/logs` 下对应 Run 的记录。
 
-MCode 的 TUI Host 参考了 My-Pi-Agent，终端组件基于 Pi TUI。[第三方声明](docs/THIRD_PARTY_NOTICES.md) · [TUI 许可证](tui/LICENSE) · [My-Pi-Agent](https://github.com/zxj-2023/my-pi-agent) · [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui)
+MCode 的 TUI Host 改造自 My-Pi-Agent，模型 SDK 与相关测试复制自同一上游，Core 沿用并改造了其中部分机制。终端组件依赖 Pi TUI。[第三方声明](docs/THIRD_PARTY_NOTICES.md) · [TUI 许可证](tui/LICENSE) · [My-Pi-Agent](https://github.com/zxj-2023/my-pi-agent) · [Pi TUI](https://github.com/earendil-works/pi/tree/main/packages/tui)

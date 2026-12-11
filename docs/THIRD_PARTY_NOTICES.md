@@ -4,7 +4,8 @@
 
 The following copyright notice and MIT license apply to code and tests copied
 from My-Pi-Agent into `python/src/my_agent_llm/` and `python/tests/llm/`, and
-to the mechanisms adapted in `python/src/mcode/core/`. The MCode Core
+to the mechanisms adapted in `python/src/mcode/core/` and the TUI Host derived
+from My-Pi-Agent. The MCode Core
 implementation used upstream commit `f7644f6c30504c533b856dc7abdee053556a00ef`.
 [Upstream project](https://github.com/zxj-2023/my-pi-agent)
 
@@ -29,3 +30,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Pi TUI
+
+The TUI uses the npm dependency `@earendil-works/pi-tui@1.7.0` under the MIT license.
+Copyright (c) 2026 Earendil Inc. [License for the pinned Pi release](https://github.com/earendil-works/pi/blob/fb0fe823539f6d04850f6e34748c01f01f212e1f/LICENSE)
