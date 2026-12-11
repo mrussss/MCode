@@ -22,7 +22,7 @@ export class AgentApp {
   constructor(public readonly options: AppOptions = {}) {
     this.client = new PythonKernelClient({
       ...options,
-      // A flag without an ID opens the TUI picker. An ID is restored by initialize.
+      // 未指定 ID 时打开 TUI 选择器，指定 ID 时由 initialize 恢复。
       resume: options.resume === true ? undefined : options.resume,
       continueSession: options.resume === true || options.continueSession,
     });

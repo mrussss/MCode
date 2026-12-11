@@ -220,9 +220,7 @@ export class InteractiveMode {
     this.stop();
   }
 
-  // --------------------------------------------------------------------------
-  // 事件处理与流式分发
-  // --------------------------------------------------------------------------
+
 
   private subscribeToBridge(): void {
     this.unsubscribeBridge = this.bridge.subscribe((event) => {
@@ -371,9 +369,7 @@ export class InteractiveMode {
     });
   }
 
-  // --------------------------------------------------------------------------
-  // 编辑器与输入提交
-  // --------------------------------------------------------------------------
+
 
   private createEditor(): CustomEditor {
     const editorTheme: EditorTheme = {
@@ -454,8 +450,12 @@ export class InteractiveMode {
           updateToolResults(this.activeToolCalls, messages);
         }
       }
-      if (result.error && !this.hasRenderedTurnError) this.appendErrorMessage(result.error);
-      if (result.status === "cancelled") this.appendSystemNotice("执行已中断。");
+      if (result.stop_reason === "deadline_exceeded") {
+        this.appendSystemNotice("运行已达到时间上限。");
+      } else {
+        if (result.error && !this.hasRenderedTurnError) this.appendErrorMessage(result.error);
+        if (result.status === "cancelled") this.appendSystemNotice("执行已中断。");
+      }
     } catch (error) {
       this.appendErrorMessage(error);
     } finally {
@@ -485,7 +485,7 @@ export class InteractiveMode {
       updateToolResults(tools, messages);
       this.ui.requestRender();
     }).catch(() => {
-      // A later model turn or the final prompt response can refresh the results.
+      // 后续模型轮次或最终 RPC 响应仍会刷新工具结果。
     });
   }
 
@@ -503,9 +503,7 @@ export class InteractiveMode {
     else this.stop();
   }
 
-  // --------------------------------------------------------------------------
-  // 快捷键拦截与生命周期
-  // --------------------------------------------------------------------------
+
 
   private setupKeybindings(): void {
     this.removeInputListener = this.ui.addInputListener((data: string) => {
@@ -574,9 +572,7 @@ export class InteractiveMode {
     });
   }
 
-  // --------------------------------------------------------------------------
-  // 动态选择器与视口抽换 (showSelector)
-  // --------------------------------------------------------------------------
+
 
   public showSelector(
     create: (done: () => void) => {
@@ -621,9 +617,7 @@ export class InteractiveMode {
     this.activeSelectorComponent = undefined;
   }
 
-  // --------------------------------------------------------------------------
-  // 常用选择器封装
-  // --------------------------------------------------------------------------
+
 
   public showSessionSelector(): void {
     openSessionSelector(this);
@@ -657,9 +651,7 @@ export class InteractiveMode {
     });
   }
 
-  // --------------------------------------------------------------------------
-  // 辅助渲染方法
-  // --------------------------------------------------------------------------
+
 
   public appendSystemNotice(text: string): void {
     const notice = new Text(theme.fg("accent", text), 1, 0);

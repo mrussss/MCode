@@ -144,8 +144,11 @@ export function dispatchAgentEvent(mode: InteractiveMode, event: StandardSession
       mode.isWorking = false;
       mode.dismissPermission();
       if (mode.currentStreamingAssistant) {
-        if (event.stopReason === "cancelled") mode.chatContainer.removeChild(mode.currentStreamingAssistant);
-        else mode.currentStreamingAssistant.finalize();
+        if (event.stopReason === "cancelled" || event.stopReason === "deadline_exceeded") {
+          mode.chatContainer.removeChild(mode.currentStreamingAssistant);
+        } else {
+          mode.currentStreamingAssistant.finalize();
+        }
         mode.currentStreamingAssistant = undefined;
       }
       for (const tool of mode.activeToolCalls.values()) {

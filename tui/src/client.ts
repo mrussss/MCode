@@ -12,6 +12,23 @@ import {
   type MessageContent,
 } from "./protocol.js";
 
+const SHUTDOWN_GRACE_MS = 5_000;
+const TERMINATE_GRACE_MS = 1_000;
+
+async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Python kernel shutdown timed out.")), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface SessionMessage {
   role: string;
   content: MessageContent;
@@ -83,12 +100,14 @@ export class PythonKernelClient extends EventEmitter {
   >();
   private activeEventCallback: ((event: AgentEvent) => void) | null = null;
   private rl: readline.Interface | null = null;
+  private closing: Promise<void> | null = null;
 
   constructor(public readonly options: PythonKernelClientOptions = {}) {
     super();
   }
 
   public async start(): Promise<InitializeResult> {
+    if (this.closing) await this.closing;
     if (this.initialization) {
       return this.initialization;
     }
@@ -126,7 +145,9 @@ export class PythonKernelClient extends EventEmitter {
     }
 
     child.stdin.on("error", (err: Error) => {
-      this.emit("error", err);
+      if (this.child !== child) return;
+      this.rejectRequests(err);
+      if (!this.closing && this.listenerCount("error")) this.emit("error", err);
     });
 
     this.rl = readline.createInterface({
@@ -135,36 +156,23 @@ export class PythonKernelClient extends EventEmitter {
     });
 
     this.rl.on("line", (line: string) => {
-      this.handleLine(line);
+      if (this.child === child) this.handleLine(line);
     });
 
-    child.on("exit", (code: number | null, signal: string | null) => {
-      if (this.child && this.child !== child) return;
-      this.child = null;
-      this.initialization = null;
+    child.once("close", (code: number | null, signal: string | null) => {
+      if (this.child !== child) return;
+      this.detach(child, new Error(`Python kernel ended with code ${code}, signal ${signal}`));
       this.emit("exit", { code, signal });
-      for (const { reject } of this.pendingRequests.values()) {
-        reject(
-          new Error(
-            `Python kernel terminated prematurely with code ${code}, signal ${signal}`,
-          ),
-        );
-      }
-      this.pendingRequests.clear();
     });
 
     child.on("error", (err: Error) => {
       if (this.child !== child) return;
-      this.emit("error", err);
-      for (const { reject } of this.pendingRequests.values()) {
-        reject(
-          new Error(
-            `无法启动 Python 内核 (${cmd}): ${err.message}。\n` +
-              `请确认 uv 可用，或使用已安装 MCode 依赖的 Python 3.15 解释器。`,
-          ),
-        );
-      }
-      this.pendingRequests.clear();
+      const error = new Error(
+        `无法启动 Python 内核 (${cmd}): ${err.message}。\n` +
+          "请确认 uv 可用，或使用已安装 MCode 依赖的 Python 3.15 解释器。",
+      );
+      this.rejectRequests(error);
+      if (!this.closing && this.listenerCount("error")) this.emit("error", error);
     });
 
     // 初始化内核
@@ -282,7 +290,8 @@ export class PythonKernelClient extends EventEmitter {
     method: string,
     params?: Record<string, unknown>,
   ): Promise<T> {
-    if (!this.child || !this.child.stdin) {
+    const stdin = this.child?.stdin;
+    if (!stdin?.writable) {
       throw new Error("Python kernel is not running.");
     }
 
@@ -294,6 +303,7 @@ export class PythonKernelClient extends EventEmitter {
       method,
       params,
     };
+    const line = JSON.stringify(req) + "\n";
 
     return new Promise<T>((resolve, reject) => {
       this.pendingRequests.set(id, {
@@ -301,7 +311,14 @@ export class PythonKernelClient extends EventEmitter {
         reject,
       });
 
-      this.child!.stdin!.write(JSON.stringify(req) + "\n");
+      const failed = (error?: Error | null) => {
+        if (error && this.pendingRequests.delete(id)) reject(error);
+      };
+      try {
+        stdin.write(line, failed);
+      } catch (error) {
+        failed(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
@@ -347,24 +364,51 @@ export class PythonKernelClient extends EventEmitter {
     return this.sendRequest("clear_queue");
   }
 
-  public async shutdown(): Promise<void> {
+  public shutdown(): Promise<void> {
+    this.closing ??= this.stopChild().finally(() => {
+      this.closing = null;
+    });
+    return this.closing;
+  }
+
+  private rejectRequests(error: Error): void {
+    for (const { reject } of this.pendingRequests.values()) reject(error);
+    this.pendingRequests.clear();
+  }
+
+  private detach(child: ChildProcess, error: Error): void {
+    if (this.child !== child) return;
+    this.child = null;
+    this.initialization = null;
+    this.rl?.close();
+    this.rl = null;
+    this.rejectRequests(error);
+  }
+
+  private async stopChild(): Promise<void> {
+    const child = this.child;
+    if (!child) return;
+    const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
     try {
-      if (this.child?.pid && this.child.stdin) {
-        await this.sendRequest("shutdown");
-        this.child?.stdin?.end();
-      }
+      await within(this.sendRequest("shutdown"), SHUTDOWN_GRACE_MS);
     } catch {
-      // 忽略关闭时的异常
+      // RPC 发送失败或到期时，继续关闭管道并回收子进程。
+    }
+    child.stdin?.end();
+    try {
+      await within(closed, TERMINATE_GRACE_MS);
+    } catch {
+      child.kill();
+      try {
+        await within(closed, TERMINATE_GRACE_MS);
+      } catch {
+        child.kill("SIGKILL");
+      }
     } finally {
-      this.initialization = null;
-      if (this.child) {
-        this.child.kill();
-        this.child = null;
-      }
-      if (this.rl) {
-        this.rl.close();
-        this.rl = null;
-      }
+      this.detach(child, new Error("Python kernel was shut down."));
+      child.stdout?.destroy();
+      child.stdin?.destroy();
+      child.unref();
     }
   }
 }

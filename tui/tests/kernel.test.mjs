@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,31 @@ function sendDelta(response, content, finish = null) {
 function text(event) {
   return event.message.content.filter((block) => block.type === "text").map((block) => block.text).join("");
 }
+
+test("shutdown rejects pending requests when the kernel stops answering", { timeout: 12_000 }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "mcode-shutdown-"));
+  const kernel = join(directory, "kernel.mjs");
+  await writeFile(kernel, `#!/usr/bin/env node
+import { createInterface } from "node:readline";
+if (process.argv[2] === "-c") process.exit(0);
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const request = JSON.parse(line);
+  if (request.method === "initialize") {
+    console.log(JSON.stringify({ id: request.id, result: { status: "ok" } }));
+  }
+});
+setInterval(() => {}, 1000);
+`, { mode: 0o700 });
+  const client = new PythonKernelClient({ pythonExecutable: kernel });
+  t.after(async () => {
+    await client.shutdown();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await client.start();
+  const rejected = assert.rejects(client.sendRequest("prompt"), /kernel ended|shut down/);
+  await client.shutdown();
+  await rejected;
+});
 
 test("the terminal translator drops stale deltas and clears discarded attempts", () => {
   const translator = new EventTranslator();
@@ -332,7 +357,10 @@ test("TUI, RPC, Harness and the OpenAI adapter retry and cancel a real SSE strea
     && event.session_id === initial.session_id && event.event_id && event.run_id));
   assert.deepEqual(clientErrors, []);
 
-  await client.shutdown();
+  const shuttingDown = client.shutdown();
+  assert.equal(client.shutdown(), shuttingDown);
+  await shuttingDown;
+  await assert.rejects(client.sendRequest("session_list"), /not running/);
   const resumedClient = new PythonKernelClient({
     model: "test-model", pythonProject, resume: initial.session_id, enableTasks: true,
   });

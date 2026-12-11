@@ -155,7 +155,7 @@ export class TreeSelectorComponent extends Container {
 
     this.displayNodes = buildDAGTree(this.allNodes);
 
-    // Default to currently active leaf or the last item
+    // 优先定位到当前活动分支的叶节点，否则选择最后一项。
     const initialIdx = this.displayNodes.findIndex(
       (item) =>
         item.node.id === this.activeLeafId ||
@@ -217,7 +217,7 @@ export class TreeSelectorComponent extends Container {
       }
 
       if (isSelected) {
-        // Pad dynamically to viewport width
+        // 按视口宽度补齐。
         const pad = Math.max(0, this.lastWidth - 4 - visibleWidth(lineText));
         lineText = theme.bg("selectedBg", lineText + " ".repeat(pad));
       }
