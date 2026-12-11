@@ -1,1 +1,1 @@
-"""MCode's host-side Harbor integration for the Terminal-Bench smoke trials."""
+"""MCode 在 Harbor 宿主侧的 Terminal-Bench 集成。"""

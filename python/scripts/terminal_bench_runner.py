@@ -42,12 +42,12 @@ JOB_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class RunnerError(RuntimeError):
-    """A configuration or preflight problem that must stop the run."""
+    """必须停止运行的配置或预检错误。"""
 
 
 @dataclass(frozen=True)
 class Tariff:
-    """USD per million tokens."""
+    """每百万 Token 的美元价格。"""
 
     cached_input: float
     input: float
@@ -64,15 +64,13 @@ class Tariff:
         ) / 1_000_000
 
 
-# The official DeepSeek tariff used by the existing context-evaluation tooling.
-# Peak rates are used so the estimate is conservative.
+# 现有上下文评测工具使用的 DeepSeek 官方费率，按高峰价保守估算。
 OFFICIAL_TARIFF = Tariff(cached_input=0.006, input=0.3, output=1.2)
 
-# Bailian's published peak rates for deepseek-v4.1-flash-1017 in the Beijing
-# region (华北2), which is the region of the configured evaluation endpoint.
-# The published list prices are CNY 0.04 / 2.00 / 8.00 per million tokens.
-# They are converted here at 7.07 CNY/USD and rounded to three decimals.
-# Peak rates are used so the estimate is conservative.
+# 定价对应已配置的评测端点所在区域，百炼北京（华北 2）。
+# 公布标价为每百万 Token 0.04／2.00／8.00 元人民币。
+# 按 7.07 元人民币兑 1 美元换算，保留三位小数。
+# 按高峰价保守估算。
 BAILIAN_CNY_TARIFF = {"cached_input": 0.04, "input": 2.0, "output": 8.0}
 BAILIAN_USD_CNY_RATE = 7.07
 BAILIAN_PRICE_AS_OF = "2026-12-05"
@@ -131,7 +129,7 @@ def _load_json(path: Path, default: Any = None) -> Any:
 
 
 def load_catalog(config_path: Path = DEFAULT_CONFIG, scope_path: Path = SCOPE_PATH) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
-    """Load the Harbor config, the reviewed task order and the pinned scope."""
+    """载入 Harbor 配置、已复核的任务顺序和固定范围。"""
     config = _load_yaml(config_path)
     scope_doc = _load_json(scope_path, default={})
     scope = scope_doc.get("tasks") if isinstance(scope_doc, dict) else None
@@ -156,7 +154,7 @@ def load_catalog(config_path: Path = DEFAULT_CONFIG, scope_path: Path = SCOPE_PA
 
 
 def load_task_resources(path: Path = RESOURCES_PATH) -> dict[str, dict[str, Any]]:
-    """Load the reviewed per-task memory, storage and CPU requirements."""
+    """载入已复核的逐题内存、存储和 CPU 要求。"""
     doc = _load_json(path, default={})
     tasks = doc.get("tasks") if isinstance(doc, dict) else None
     if not isinstance(tasks, dict):
@@ -170,7 +168,7 @@ def load_task_resources(path: Path = RESOURCES_PATH) -> dict[str, dict[str, Any]
 def resource_requirement(
     tasks: list[str], resources: dict[str, dict[str, Any]], concurrency: int,
 ) -> tuple[int, int]:
-    """Return (memory_mb, storage_mb) for the selected tasks and concurrency."""
+    """返回所选任务在指定并发下的内存与存储需求（MB）。"""
     missing = sorted(set(tasks) - set(resources))
     if missing:
         raise RunnerError(f"No resource metadata for tasks: {missing}")
@@ -184,7 +182,7 @@ def resource_requirement(
     storage = sorted(resources[name]["storage_mb"] for name in tasks)
     if concurrency < 1:
         raise RunnerError("--concurrency must be at least 1")
-    # Up to N trials may run at once; summing the N largest is conservative.
+    # 最多同时运行 N 个 trial，取需求最大的 N 项求和作保守估算。
     memory_required = sum(memory[-concurrency:]) if concurrency < len(memory) else sum(memory)
     storage_required = sum(storage[-concurrency:]) if concurrency < len(storage) else sum(storage)
     return memory_required, storage_required
@@ -204,7 +202,7 @@ def tasks_from_job_config(config: dict[str, Any]) -> list[str]:
 
 
 def select_tasks(catalog: list[str], requested: list[str] | None, limit: int | None) -> list[str]:
-    """Select tasks in catalog order; reject unknown names."""
+    """按目录顺序选择任务并拒绝未知名称。"""
     catalog_set = set(catalog)
     if not requested or any(value.strip().lower() == "all" for value in requested):
         selected = list(catalog)
@@ -237,13 +235,13 @@ def _validate_https_endpoint(value: str) -> str:
 
 
 def _is_bailian_beijing_endpoint(base_url: str) -> bool:
-    """Match only the documented Beijing endpoints used by the built-in price."""
+    """只匹配内置定价对应的已公布北京线路端点。"""
     host = (urlsplit(base_url).hostname or "").lower()
     return host == "dashscope.aliyuncs.com" or ".cn-beijing." in host
 
 
 def _default_tariff(provider: str, base_url: str, model: str) -> tuple[Tariff | None, str | None, str | None]:
-    """Return a tariff only when the model and endpoint match its price table."""
+    """仅在模型与端点满足价目表条件时提供费率。"""
     if provider == "deepseek" and base_url.rstrip("/") == OFFICIAL_BASE_URL:
         return OFFICIAL_TARIFF, "builtin", "DeepSeek official peak price in USD per million tokens."
     if (
@@ -261,7 +259,7 @@ def _default_tariff(provider: str, base_url: str, model: str) -> tuple[Tariff | 
 
 
 def resolve_route(provider: str, environ: dict[str, str], price_args: dict[str, float | None]) -> Route:
-    """Resolve exactly one provider route from the host environment."""
+    """从宿主环境解析唯一的 Provider 路由。"""
     overrides: dict[str, str | None] = {}
     if provider == "deepseek":
         if environ.get("MCODE_WIRE_MODEL"):
@@ -406,7 +404,7 @@ def _check_api(route: Route) -> Check:
             payload = response.json()
         ok, detail = _model_list_check(payload, route.model, response.status_code)
         return Check("api_connectivity", ok, detail)
-    except Exception as exc:  # noqa: BLE001 - report the transport failure without leaking credentials
+    except Exception as exc:  # noqa: BLE001 - 报告传输错误时隐藏凭据
         return Check("api_connectivity", False, f"{type(exc).__name__}: {exc}")
 
 
@@ -596,7 +594,7 @@ def _sum_optional(values: list[Any]) -> int | float | None:
 
 
 def _first_trial_per_task(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep the earliest trial per task so Pass@1 is not diluted by extra attempts."""
+    """每题仅保留最早的 trial，额外尝试不计入 Pass@1。"""
     first: dict[str, dict[str, Any]] = {}
     ordered = sorted(
         rows,
@@ -882,7 +880,7 @@ def _original_manifest(job_path: Path, jobs_dir: Path) -> tuple[dict[str, Any] |
 def validate_resume_manifest(
     original: dict[str, Any], route: Route, tasks: list[str], source: Path | None,
 ) -> None:
-    """Refuse to resume a job with a different model route or task set."""
+    """模型线路或任务集发生变化时拒绝恢复 Job。"""
     label = f" ({source})" if source else ""
     provider = original.get("provider")
     model = original.get("model")
@@ -909,7 +907,7 @@ def validate_resume_manifest(
 def merge_resume_manifest(
     original: dict[str, Any], current: dict[str, Any], checks: list[Check],
 ) -> dict[str, Any]:
-    """Preserve initial identity and append exactly one recovery record."""
+    """保留原始标识，只追加一条恢复记录。"""
     manifest = dict(current)
     for field in IMMUTABLE_MANIFEST_FIELDS:
         if field in original:
@@ -944,7 +942,7 @@ def persist_manifest(
     manifest: dict[str, Any], job_path: Path, jobs_dir: Path, *, write_job: bool,
     runner_filename: str | None = None,
 ) -> Path:
-    """Persist a manifest before and after Harbor so an interruption stays auditable."""
+    """在 Harbor 运行前后保存清单，便于追踪中断。"""
     runner_path = jobs_dir / ".runner" / (runner_filename or f"{job_path.name}.manifest.json")
     runner_path.parent.mkdir(parents=True, exist_ok=True)
     runner_path.write_text(
@@ -1090,8 +1088,8 @@ def main(argv: list[str] | None = None) -> int:
         if failed:
             raise RunnerError("Preflight failed; Harbor was not started")
 
-        # Persist the immutable route and task identity before Harbor starts.
-        # A new job's directory belongs to Harbor, so the pre-run copy lives in .runner.
+        # 在启动 Harbor 前保存固定线路和任务标识。
+        # 新 Job 目录由 Harbor 创建，启动前的清单暂存在 .runner。
         persist_manifest(manifest, job_path, jobs_dir, write_job=resume)
         child_env = apply_route_env(dict(os.environ), route)
         harbor = _harbor_command()

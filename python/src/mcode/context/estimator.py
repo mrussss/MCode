@@ -103,7 +103,7 @@ class TokenEstimator:
         if not isinstance(usage, dict) or type(chars) is not int or chars <= 0:
             return
         if "prompt_tokens" in usage:
-            # MCode Providers normalize prompt_tokens to non-cached input.
+            # MCode Provider 将 prompt_tokens 规范为未缓存的输入量。
             parts = [usage["prompt_tokens"]]
             if not {"prompt_cache_hit_tokens", "prompt_tokens_details"} & usage.keys():
                 parts.extend(usage.get(key, 0) for key in ("cache_read_tokens", "cache_write_tokens"))

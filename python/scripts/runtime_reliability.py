@@ -59,7 +59,7 @@ SCENARIOS = {
 
 def environment():
     system = {"platform": platform.platform(), "os_cpus": os.cpu_count(), "cpu": platform.processor()}
-    # /proc reports what is visible to the Linux/WSL test process.
+    # 通过 /proc 检查 Linux／WSL 测试进程实际可见的进程。
     if sys.platform.startswith("linux"):
         cpu = Path("/proc/cpuinfo").read_text().splitlines()
         system["cpu"] = next((line.split(":", 1)[1].strip() for line in cpu if line.startswith("model name")), "")

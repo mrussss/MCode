@@ -21,7 +21,7 @@ ARCHIVE = ROOT / "docs/archive/context-management/evidence/context-evaluation-re
 
 
 async def recover(archive, destination):
-    # This function runs with only the historical harness and source on PYTHONPATH.
+    # 此函数运行时，PYTHONPATH 仅包含历史 Harness 和对应源码。
     from scripts import context_evaluation_real as historical
     from mcode.context.errors import ContextBudgetExceeded
 
@@ -163,7 +163,7 @@ def replay(archive, payloads):
         if not valid_usage:
             result["missing"] = "invalid or incomplete API Usage"
             continue
-        # Archived API prompt_tokens includes cache. Never feed its cache breakdown back as extra input.
+        # 归档 API 的 prompt_tokens 已包含缓存，缓存分项不得重复计入。
         pending.append((datetime.fromisoformat(result["end_utc"]), request, {"input_tokens": actual}, chars, row["input_estimate_raw"]))
 
     paired = [row for row in rows if "missing" not in row]

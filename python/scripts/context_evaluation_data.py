@@ -1,4 +1,4 @@
-"""Fixed synthetic cases and deterministic evidence scoring."""
+"""固定的合成案例及确定性证据评分。"""
 
 import json
 import random
@@ -75,7 +75,7 @@ def quality_cases():
             "Handoff": "Publish only after the reviewer approves the local transcript.",
         }
         count, words, stride = ((9, 150, 0), (12, 125, 2), (24, 225, 2), (18, 175, 3))[profile]
-        # Spread independent annotations across old, middle and recent turns.
+        # 将独立标注分布到早期、中期和近期轮次。
         positions = (0, 0, 1, 2, 3, 4, count // 2 - 1, count // 2, count - 4, count - 1)
         turns, outcomes = [], {}
         for turn in range(count):
@@ -176,7 +176,7 @@ def subset_outcomes(expected, observed, status):
 
 
 def extractive_summary(history, previous, structured, max_tokens, token_count):
-    """Use the same fact extractor, ordering and size limit for both formats."""
+    """两种格式共用事实提取器、顺序和大小限制。"""
     prior = "\n".join(previous.values()) if isinstance(previous, dict) else previous or ""
     facts, outcomes = evidence([msg("user", prior), *history])
     candidates = [(QUESTIONS[key][1], f"{key}: {value}") for key, value in facts]

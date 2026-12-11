@@ -293,7 +293,7 @@ async def efficiency(rounds, warmups, backend):
             result[case.name] = {}
             groups = ("full", "window", "mcode")
             for trial in range(warmups + rounds):
-                # Rotate group order to spread drift across strategies.
+                # 轮换各组顺序，在不同策略间分散时间漂移的影响。
                 for group in groups[trial % 3:] + groups[:trial % 3]:
                     report = result[case.name].setdefault(group, {"samples": [], "warmups": []})
                     sample = await efficiency_sample(root, case, group, backend)
@@ -314,7 +314,7 @@ async def summary_comparison(backend):
     manager = ContextManager()
     reports = []
     for case in efficiency_cases():
-        # Use up to four unmodified early turns within the shared single-call budget.
+        # 在共享的单次调用预算内，保留最多四个早期完整轮次。
         prefix_count = 0
         for count in range(1, 5):
             probe = request([m for turn in case.turns[:count] for m in turn], WINDOW_A, OUTPUT_A, backend.model)
@@ -457,14 +457,14 @@ async def quality_case(root, case, backend):
                     except ContextBudgetExceeded as error:
                         rolling_failure = str(error)
                         break
-            # Both summaries cover the same prefix. Both views retain the same tail, including any tool trimming.
+            # 两份摘要覆盖同一前缀，两个视图使用相同尾部及工具截断。
             tail = view.messages[2:] if view and view.compaction_entry_id else view.messages[1:] if view else []
             plain_messages = None if rolling_failure or (cut_count and rolling is None) else [
                 query.messages[0], *([msg("user", rolling)] if rolling else []), *tail,
             ]
             if view is None:
                 plain_messages = None
-            # Intermediate checkpoints only score facts available from the fixed source prefix.
+            # 中间检查点仅对固定源前缀中已出现的事实评分。
             present_facts, present_outcomes = evidence([item.message for item in history])
             expected = case if checkpoint == len(case.turns) else replace(
                 case, truth={key: case.truth[key] for key, _ in present_facts},

@@ -1,4 +1,4 @@
-"""Container-side helpers using perl-base, Bash and GNU coreutils."""
+"""使用 perl-base、Bash 和 GNU coreutils 的容器端工具实现。"""
 
 COMMON = r"""
 use strict;

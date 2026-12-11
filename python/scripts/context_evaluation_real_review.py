@@ -17,7 +17,7 @@ from scripts.context_evaluation_real import (
 
 
 def semantic_match(label, expected, observed):
-    """Accept the entire annotated concept, including causes and ordering where required."""
+    """按完整标注概念评分，必要时同时核对原因和顺序。"""
     text = normal(observed).replace("-", " ")
     expected = normal(expected).replace("-", " ")
     if expected == text:

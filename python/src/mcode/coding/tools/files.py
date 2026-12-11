@@ -164,7 +164,7 @@ def _discard(temporary: Path | None, created: list[Path]) -> None:
             try:
                 directory.rmdir()
             except OSError:
-                pass  # Leave directories that another writer has populated.
+                pass  # 保留已经被其他写入方使用的目录。
 
 
 def _stage(

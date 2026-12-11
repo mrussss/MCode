@@ -270,11 +270,11 @@ export class SessionSelectorComponent extends Container {
     }
     this.addChild(new Spacer(1));
 
-    // Search Input
+    // 搜索输入框
     this.addChild(this.searchInput);
     this.addChild(new Spacer(1));
 
-    // List rendering
+    // 渲染会话列表
     if (this.displayNodes.length === 0) {
       this.addChild(
         new Text(theme.fg("muted", "  未发现匹配的历史会话。"), 1, 0),

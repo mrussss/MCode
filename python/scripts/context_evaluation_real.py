@@ -60,7 +60,7 @@ MAX_CONCURRENT = 8
 
 
 class Stop(CompactionError):
-    """A paid stop must propagate through the production summarizer callback."""
+    """付费请求的停止信号须经生产摘要回调传播。"""
 
 
 def dump(path, data):
@@ -100,8 +100,8 @@ def preflight(batch, summary_output=SUMMARY_OUTPUT, answer_output=ANSWER_OUTPUT,
         size = est(_summary_payload(full, None))
         checkpoints = len(case.checkpoints) or 1
         if batch == "stress":
-            # The fixture includes one oversized tool result that production can trim.
-            # Count generously using a reserve for prior summary and tool-group boundaries.
+            # 样本包含一条可由生产上下文裁剪的超大工具结果。
+            # 为已有摘要和工具组边界留出计数余量。
             summaries = ceil(size / 4400) + 4
             answers = 1
         else:
@@ -147,7 +147,7 @@ def pricing_band(start, end):
 
 
 class ObservedProvider(DeepSeekProvider):
-    """Capture original Usage before the normal Provider normalization."""
+    """在 Provider 归一化之前采集原始 Usage。"""
 
     observed = None
 
@@ -211,7 +211,7 @@ class Ledger:
         probe = estimate_request(messages, output, schemas)
         chars = self.estimator.count_chars(probe, messages)
         raw = max(1, chars // CHARS_PER_TOKEN)
-        # Keep planning boundaries fixed. Record a separate prequential calibration comparison.
+        # 固定规划边界，另行记录逐步校准的对照结果。
         budget = self.submission_budget
         if raw > budget:
             raise ContextBudgetExceeded(f"{purpose} estimate {raw} exceeds matched budget {budget}")
@@ -236,7 +236,7 @@ class Ledger:
             self.record["calls"].append(row)
             wire = [Message.model_validate(item) for item in messages]
             tools = [{"type": "function", "function": tool} for tool in schemas] or None
-            # A Provider instance per in-flight request isolates unmodified raw Usage capture.
+            # 每个进行中的请求使用独立 Provider 实例，隔离原始 Usage 的采集。
             api = ObservedProvider(self.config)
             kwargs = dict(model=MODEL, tools=tools, max_tokens=output,
                           temperature=self.config.temperature, reasoning_effort=self.config.reasoning_effort)
@@ -458,7 +458,7 @@ async def scenario(ledger, root, case, stress=False):
                                  if entry.entry_id == compacted.entries[-1].covered_through_entry_id)
             covered_ids = {entry.entry_id for entry in compacted.messages[:covered_count]}
             covered = [item.message for item in source if item.entry_id in covered_ids]
-            # Synthetic UNKNOWN messages lack an Entry ID. Determine coverage from their triggering calls.
+            # 合成的 UNKNOWN 消息没有 Entry ID，按对应工具调用判断覆盖范围。
             covered_calls = {call["id"] for item in covered for call in (item.get("metadata") or {}).get("tool_calls", [])}
             covered += [item.message for item in source if item.unknown_tool
                         and item.message["metadata"]["tool_call_id"] in covered_calls]
