@@ -5,7 +5,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -33,6 +34,29 @@ async def closing_stream[T](stream: AsyncIterator[T]) -> AsyncIterator[AsyncIter
         close = getattr(stream, "aclose", None)
         if close is not None:
             await close()
+
+
+async def stream_until[T](source: AsyncIterator[T], seconds: float) -> AsyncIterator[T]:
+    """每次读取共用绝对截止时间，禁止超时上下文跨越 yield。"""
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + seconds
+    async with closing_stream(source):
+        while True:
+            timeout = asyncio.timeout_at(deadline)
+            try:
+                if clock() >= deadline:
+                    raise ProviderError("Model request deadline exceeded", transient=True, error_type="RequestDeadline")
+                async with timeout:
+                    item = await anext(source)
+            except StopAsyncIteration:
+                return
+            except TimeoutError as error:
+                if not timeout.expired():
+                    raise
+                raise ProviderError(
+                    "Model request deadline exceeded", transient=True, error_type="RequestDeadline",
+                ) from error
+            yield item
 
 
 class StreamAccumulator:
@@ -161,6 +185,7 @@ class StreamAccumulator:
         self,
         exc: Exception | None = None,
         cancelled: bool = False,
+        usage_final: bool = False,
     ) -> StreamErrorEvent:
         """遇到取消或异常时，构建安全的终态错误 Message（Never-Throw 保证）。"""
         stop_reason = "cancelled" if cancelled else "error"
@@ -179,7 +204,7 @@ class StreamAccumulator:
             content=content,
             metadata=meta if meta else None,
         )
-        return StreamErrorEvent(error=error_msg, stop_reason=stop_reason, exc=exc)
+        return StreamErrorEvent(error=error_msg, stop_reason=stop_reason, exc=exc, usage_final=usage_final)
 
     async def stream(
         self,
@@ -187,9 +212,11 @@ class StreamAccumulator:
         signal: Any | None = None,
         *,
         require_terminal: bool = False,
+        on_usage: Callable[[dict[str, int]], None] | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """全生命周期异步生成器：将底层 StreamChunk 转换为高阶 StreamEvent。"""
         cancelled = False
+        drained = False
         error_exc: Exception | None = None
 
         def is_cancelled() -> bool:
@@ -206,11 +233,19 @@ class StreamAccumulator:
                     cancelled = True
                 else:
                     async for chunk in source:
-                        for ev in self.feed(chunk):
+                        events = self.feed(chunk)
+                        if on_usage is not None:
+                            response = getattr(chunk, "response", None)
+                            usage = getattr(chunk, "usage", None) or getattr(response, "usage", None)
+                            if usage:
+                                on_usage(usage.copy())
+                        for ev in events:
                             yield ev
                         if is_cancelled():
                             cancelled = True
                             break
+                    else:
+                        drained = True
                     if require_terminal and not cancelled and self.final_response is None and not self.finish_reason:
                         raise ProviderError("Provider stream ended without a terminal response", transient=True)
         except Exception as exc:
@@ -223,7 +258,7 @@ class StreamAccumulator:
             self.started = True
             yield StreamStartEvent(partial=self._snapshot())
 
-        # Inspect the finish reason after draining the provider's trailing usage.
+        # 读取 Provider 最后报告的 Usage 后再判定终态。
         reason = self.final_response.finish_reason if self.final_response is not None else self.finish_reason
         if not cancelled and error_exc is None and reason == INSUFFICIENT_SYSTEM_RESOURCE:
             error_exc = ProviderError(
@@ -231,6 +266,6 @@ class StreamAccumulator:
                 transient=True, provider_code=reason,
             )
         if cancelled or error_exc is not None:
-            yield self.fail(exc=error_exc, cancelled=cancelled)
+            yield self.fail(exc=error_exc, cancelled=cancelled, usage_final=drained and not cancelled)
         else:
             yield self.finish()

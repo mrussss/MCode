@@ -1,4 +1,4 @@
-"""Host-side Harbor agent using MCode's existing run and session lifecycle."""
+"""Harbor 宿主侧 Agent，复用 MCode 的运行和会话生命周期。"""
 
 import asyncio
 import hashlib
@@ -45,7 +45,7 @@ class MCodeHarborAgent(BaseAgent):
 
     @property
     def extra_env(self) -> dict[str, str]:
-        """Harbor otherwise injects these values into every container command."""
+        """宿主配置仅用于宿主，避免 Harbor 注入容器命令。"""
         return {}
 
     async def setup(self, environment: BaseEnvironment) -> None:
@@ -111,10 +111,12 @@ class MCodeHarborAgent(BaseAgent):
             if result.return_code or not cwd.startswith("/") or "\n" in cwd:
                 raise RuntimeError("Could not determine the container working directory")
             tools = HarborToolRegistry(environment, cwd)
+            deadline = os.environ.get("MCODE_HARBOR_RUN_DEADLINE_SECONDS")
             harness = Harness(
                 LLM(config), permission_gate=SandboxPermissionGate(), tools=tools,
                 context_window=window, max_output_tokens=_OUTPUT_TOKENS, retry_policy=_RETRY_POLICY,
                 model=config.model, provider_name=config.provider,
+                run_deadline_s=float(deadline) if deadline else None,
             )
 
             def observe(event):
@@ -129,7 +131,7 @@ class MCodeHarborAgent(BaseAgent):
                 try:
                     run = await asyncio.shield(running)
                 except asyncio.CancelledError:
-                    # Keep Harness event delivery open while its own token stops the run.
+                    # 保持事件交付，让 Harness 记录取消和已取得的 Usage。
                     if not harness.abort("external") and not running.done():
                         running.cancel()
                     while not running.done():

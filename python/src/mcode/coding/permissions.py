@@ -26,7 +26,7 @@ _WRITES = {"write", "edit"}
 
 
 def _dangerous_command(command: str) -> bool:
-    """Catch a few explicit destructive commands without interpreting shell syntax."""
+    """识别少数显式破坏性命令，审批仍由工作区策略决定。"""
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|\n")
     lexer.whitespace = " \t\r"
     words = []
@@ -76,7 +76,7 @@ class CodingPolicy:
             raise ValueError("Permission mode must be review or autonomous")
         self.workspace = workspace
         self.mode: PermissionMode = mode
-        # The dispatcher reuses the context across approval and execution, then releases it.
+        # 调度器在审批与执行之间复用上下文，调用结束后释放。
         self._targets: WeakKeyDictionary[ToolExecutionContext, tuple[Path, tuple[int, ...] | None, bool]] = WeakKeyDictionary()
 
     def authorize(

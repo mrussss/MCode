@@ -3,17 +3,18 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+import asyncio
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any
 
 from .config import Config  # pyright: ignore[reportMissingImports]
-from .events import StreamEvent  # pyright: ignore[reportMissingImports]
+from .events import ProviderError, StreamEvent  # pyright: ignore[reportMissingImports]
 from .models import (  # pyright: ignore[reportMissingImports]
     Message,
     Response,
     StreamChunk,
 )
-from .stream import closing_stream
+from .stream import closing_stream, stream_until
 from .providers import Provider  # pyright: ignore[reportMissingImports]
 from .providers.registry import (
     PROVIDER_REGISTRY,  # pyright: ignore[reportMissingImports]
@@ -94,7 +95,14 @@ class LLM:
     ) -> Response:
         """异步对话。"""
         opts = self._resolve_kwargs(kwargs)
-        return await self._provider.achat(messages, model=model or self.model, tools=tools, **opts)
+        timeout = asyncio.timeout(self.config.request_deadline_s)
+        try:
+            async with timeout:
+                return await self._provider.achat(messages, model=model or self.model, tools=tools, **opts)
+        except TimeoutError as error:
+            if not timeout.expired():
+                raise
+            raise ProviderError("Model request deadline exceeded", transient=True, error_type="RequestDeadline") from error
 
     async def achat_stream(
         self,
@@ -106,9 +114,8 @@ class LLM:
     ) -> AsyncIterator[StreamChunk]:
         """异步流式。调用方直接 `async for chunk in llm.achat_stream(...)` 迭代，不 await。"""
         opts = self._resolve_kwargs(kwargs)
-        async with closing_stream(self._provider.achat_stream(
-            messages, model=model or self.model, tools=tools, **opts,
-        )) as stream:
+        source = self._provider.achat_stream(messages, model=model or self.model, tools=tools, **opts)
+        async with closing_stream(stream_until(source, self.config.request_deadline_s)) as stream:
             async for chunk in stream:
                 yield chunk
 
@@ -119,10 +126,13 @@ class LLM:
         tools: list[dict] | None = None,
         model: str | None = None,
         signal: Any | None = None,
+        on_usage: Callable[[dict[str, int]], None] | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[StreamEvent]:
         """异步高阶流式事件流：直接产出 StreamStartEvent/TextDeltaEvent/StreamDoneEvent/StreamErrorEvent。"""
         opts = self._resolve_kwargs(kwargs)
+        if on_usage is not None:
+            opts["on_usage"] = on_usage
         async with closing_stream(self._provider.astream_events(
             messages, model=model or self.model, tools=tools, signal=signal, **opts,
         )) as stream:

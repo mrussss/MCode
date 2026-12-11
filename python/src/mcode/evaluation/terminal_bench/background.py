@@ -1,30 +1,18 @@
-"""Trial-local background jobs using the container's process groups."""
+"""通过容器进程组管理单个 Harbor trial 的后台任务。"""
 
 import asyncio
-import base64
 import json
 import shlex
+from time import monotonic
 from uuid import uuid4
 
 from harbor.environments.base import BaseEnvironment
 
 from mcode.coding.background import _MAX_RECORDS, _MAX_RUNNING, _TAIL_BYTES
 
-# Polling reads the last atomic snapshot while the two pipe readers keep draining.
-_CAPTURE = r"""
-my ($file, $limit) = @ARGV;
-my $tail = '';
-while (1) {
-    my $size = sysread(STDIN, my $chunk, 8192);
-    die "read: $!" unless defined $size;
-    last unless $size;
-    $tail = substr($tail . $chunk, -($limit + 1));
-    open(my $out, '>:raw', "$file.next") or die "open: $!";
-    print {$out} $tail or die "write: $!";
-    close($out) or die "close: $!";
-    rename("$file.next", $file) or die "rename: $!";
-}
-"""
+from mcode.coding.tools.process import LOG_BYTES
+
+from .capture import CAPTURE, SNAPSHOT, describe_capture
 
 _WORKER = r"""
 directory=$1
@@ -35,9 +23,9 @@ read -ra fields <<< "${identity##*) }"
 printf '%s %s\n' "$$" "${fields[19]}" > "$directory/leader.next"
 mv -- "$directory/leader.next" "$directory/leader" || exit 1
 [[ -f "$directory/cancelled" ]] && exit 0
-exec 3> >(perl -e "$capture" -- "$directory/stdout" "$limit")
+exec 3> >(perl -e "$capture" -- "$directory/stdout" "$limit" "$5")
 out=$!
-exec 4> >(perl -e "$capture" -- "$directory/stderr" "$limit")
+exec 4> >(perl -e "$capture" -- "$directory/stderr" "$limit" "$5")
 err=$!
 bash -c "$4" >&3 2>&4 3>&- 4>&-
 code=$?
@@ -50,7 +38,7 @@ mv -- "$directory/status.next" "$directory/status"
 _START = r"""
 umask 077
 mkdir -p -- "${1%/*}" && mkdir -- "$1" || exit 1
-setsid bash -c "$2" bash "$1" "$3" "$4" "$5" </dev/null >/dev/null 2>&1 &
+setsid bash -c "$2" bash "$1" "$3" "$4" "$5" "$6" </dev/null >/dev/null 2>&1 &
 """
 
 _ACTIVE = r"""
@@ -81,8 +69,8 @@ else
     state=failed
     code=null
 fi
-printf '["%s",%s,"%s","%s"]\n' "$state" "$code" \
-    "$(base64 -w0 "$directory/stdout" 2>/dev/null)" "$(base64 -w0 "$directory/stderr" 2>/dev/null)"
+printf '["%s",%s,%s,%s]\n' "$state" "$code" \
+    "$(snapshot "$directory/stdout")" "$(snapshot "$directory/stderr")"
 """
 
 _STOP = r"""
@@ -118,6 +106,8 @@ class HarborBackgroundRunner:
         self.cwd = cwd
         self.root = f"/tmp/mcode-background-{uuid4().hex}"
         self.jobs: dict[str, str] = {}
+        self.started: dict[str, float] = {}
+        self.finished: dict[str, float] = {}
         self.lock = asyncio.Lock()
 
     async def _exec(self, script: str, *args: str) -> str:
@@ -140,11 +130,14 @@ class HarborBackgroundRunner:
                 oldest = next(job_id for job_id, status in self.jobs.items() if status != "running")
                 await self._exec('rm -rf -- "$1"', f"{self.root}/{oldest}")
                 del self.jobs[oldest]
+                self.started.pop(oldest)
+                self.finished.pop(oldest, None)
             job_id = f"bg_{uuid4().hex}"
             directory = f"{self.root}/{job_id}"
             self.jobs[job_id] = "running"
+            self.started[job_id] = monotonic()
             operation = asyncio.create_task(
-                self._exec(_START, directory, _WORKER, _CAPTURE, str(_TAIL_BYTES), command)
+                self._exec(_START, directory, _WORKER, CAPTURE, str(_TAIL_BYTES), command, str(LOG_BYTES))
             )
             try:
                 await asyncio.shield(operation)
@@ -157,7 +150,7 @@ class HarborBackgroundRunner:
                     await asyncio.shield(operation)
                     await self.cancel(job_id)
                 except Exception:
-                    # Preserve the job record for another cleanup attempt at trial shutdown.
+                    # 保留记录，trial 取消时还可以再次尝试回收。
                     pass
                 raise
             return job_id
@@ -165,14 +158,31 @@ class HarborBackgroundRunner:
     async def status(self, job_id: str) -> dict | None:
         if job_id not in self.jobs:
             return None
-        state, code, stdout, stderr = json.loads(await self._exec(_ACTIVE + _STATUS, f"{self.root}/{job_id}"))
+        directory = f"{self.root}/{job_id}"
+        state, code, stdout, stderr = json.loads(await self._exec(_ACTIVE + SNAPSHOT + _STATUS, directory))
+        now = monotonic()
         if state != "running":
             self.jobs[job_id] = state
-        snapshot = {"job_id": job_id, "status": state, "exit_code": code}
-        for field, encoded in (("stdout", stdout), ("stderr", stderr)):
-            output = base64.b64decode(encoded)
-            snapshot[field] = output[-_TAIL_BYTES:].decode(errors="replace")
-            snapshot[f"{field}_truncated"] = len(output) > _TAIL_BYTES
+            now = self.finished.setdefault(job_id, now)
+        snapshot = {
+            "job_id": job_id, "status": state, "exit_code": code,
+            "elapsed_seconds": round(now - self.started[job_id], 3),
+        }
+        for field, payload in (("stdout", stdout), ("stderr", stderr)):
+            snapshot.update(describe_capture(payload, field, directory, running=state == "running"))
+        return snapshot
+
+    async def wait(self, job_id: str, seconds: int) -> dict | None:
+        clock = asyncio.get_running_loop().time
+        deadline = clock() + seconds
+        snapshot = await self.status(job_id)
+        while snapshot is not None and snapshot["status"] == "running" and clock() < deadline:
+            try:
+                async with asyncio.timeout_at(deadline):
+                    await asyncio.sleep(0.5)
+                    snapshot = await self.status(job_id)
+            except TimeoutError:
+                break
         return snapshot
 
     async def cancel(self, job_id: str) -> dict | None:
@@ -182,7 +192,7 @@ class HarborBackgroundRunner:
         return await self.status(job_id)
 
     async def abort(self) -> None:
-        # On normal completion the verifier inherits services until Harbor removes the trial container.
+        # 正常完成时允许验证器使用后台服务，Harbor 最后销毁 trial 容器。
         async with asyncio.TaskGroup() as group:
             for job_id, status in self.jobs.items():
                 if status == "running":

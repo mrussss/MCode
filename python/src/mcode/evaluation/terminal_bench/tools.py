@@ -1,4 +1,4 @@
-"""Run bounded coding tools through Harbor's container execution API."""
+"""通过 Harbor 容器 API 执行有界的编码工具。"""
 
 import asyncio
 import base64
@@ -6,23 +6,27 @@ import codecs
 import fnmatch
 import json
 import posixpath
-import re
 import shlex
+from pathlib import PurePosixPath
 from uuid import uuid4
 
-from harbor.environments.base import BaseEnvironment
+from harbor.environments.base import BaseEnvironment, ExecResult
 
 from mcode.coding.tools.inputs import (
-    BASH_SECONDS, FILE_BYTES, TEXT_BYTES, BackgroundJobArgs, BashArgs, EditArgs, ListArgs, ReadArgs, SearchArgs, WriteArgs,
+    BACKGROUND_START_SECONDS, BACKGROUND_WAIT_SECONDS, BASH_CLEANUP_SECONDS, BASH_MAX_SECONDS, FILE_BYTES, TEXT_BYTES, BackgroundJobArgs,
+    BackgroundStatusArgs, BashArgs, EditArgs, ListArgs, ReadArgs, SearchArgs, WriteArgs,
 )
+from mcode.coding.tools.process import LOG_BYTES
+from mcode.core.tools.catalog import ToolExecutionContext
 from mcode.core.tools.catalog import ToolRegistry, ToolResult, ToolSpec
 
 from . import container_files as files
-from .background import HarborBackgroundRunner
+from .background import HarborBackgroundRunner, _ACTIVE
+from .capture import CAPTURE, SNAPSHOT, describe_capture
 
-_BASH_OUTPUT = 7 * 1024
-_SHARD_BYTES = 24 * 1024  # Exec uses argv, where a single argument cannot hold a 1 MiB payload.
-_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_BASH_OUTPUT = 6 * 1024
+_SHARD_BYTES = 24 * 1024  # 容器 exec 使用 argv，单个参数无法容纳 1 MiB。
+_MAX_FOREGROUND_LOGS = 64
 
 
 def _bounded(text: str, limit: int = TEXT_BYTES) -> str:
@@ -72,17 +76,24 @@ class HarborToolRegistry(ToolRegistry):
         self.environment = environment
         self.cwd = cwd
         self.background = HarborBackgroundRunner(environment, cwd)
+        self._bash_root = f"/tmp/mcode-bash-{uuid4().hex}"
+        self._bash_log_count = 0
         for name, description, model, handler in (
             ("read", "Read a page of a UTF-8 container file.", ReadArgs, self._read),
             ("write", "Atomically write a UTF-8 file in the container.", WriteArgs, self._write),
             ("edit", "Apply exact non-overlapping replacements to a container file.", EditArgs, self._edit),
             ("ls", "List the container directory's direct children.", ListArgs, self._ls),
             ("search", "Search text in a container file or directory.", SearchArgs, self._search),
-            ("background_status", "Read a trial background job status and output.", BackgroundJobArgs, self._background_status),
+            ("background_status", "Read a trial background job status and output.", BackgroundStatusArgs, self._background_status),
             ("background_kill", "Stop a trial background job.", BackgroundJobArgs, self._background_kill),
             ("bash", "Run Bash from the initial container directory.", BashArgs, self._bash),
         ):
-            self.register(ToolSpec(name, description, model, handler, parallel_safe=name in {"read", "ls", "search", "background_status"}))
+            timeout = {
+                "bash": BASH_MAX_SECONDS + BASH_CLEANUP_SECONDS,
+                "background_status": BACKGROUND_WAIT_SECONDS + 9,
+            }.get(name)
+            self.register(ToolSpec(name, description, model, handler, timeout_s=timeout,
+                                   parallel_safe=name in {"read", "ls", "search", "background_status"}))
 
     def _path(self, path: str) -> str:
         if not path or "\0" in path:
@@ -100,7 +111,7 @@ class HarborToolRegistry(ToolRegistry):
         try:
             result = await asyncio.shield(operation)
         except asyncio.CancelledError:
-            # Wait for any in-flight staging operation before its caller unlinks the stage.
+            # 等待暂存操作结束，调用方随后才能安全删除暂存文件。
             try:
                 await asyncio.shield(operation)
             except (RuntimeError, TimeoutError):
@@ -144,7 +155,7 @@ class HarborToolRegistry(ToolRegistry):
             try:
                 await self._perl(files.CLEANUP, stage)
             except (RuntimeError, ValueError):
-                # Harbor will discard the trial container even when command execution is unavailable.
+                # 命令不可用时仍由 Harbor 回收 trial 容器。
                 pass
 
     async def _write(self, args: WriteArgs, _context) -> ToolResult:
@@ -184,8 +195,8 @@ class HarborToolRegistry(ToolRegistry):
         except (RuntimeError, ValueError) as exc:
             return ToolResult(f"Search failed: {exc}", True, "search_failed")
 
-    async def _background_status(self, args: BackgroundJobArgs, _context) -> ToolResult:
-        return self._job_result(await self.background.status(args.job_id))
+    async def _background_status(self, args: BackgroundStatusArgs, _context) -> ToolResult:
+        return self._job_result(await self.background.wait(args.job_id, args.wait_seconds))
 
     async def _background_kill(self, args: BackgroundJobArgs, _context) -> ToolResult:
         return self._job_result(await self.background.cancel(args.job_id))
@@ -194,50 +205,92 @@ class HarborToolRegistry(ToolRegistry):
     def _job_result(snapshot: dict | None) -> ToolResult:
         if snapshot is None:
             return ToolResult("Background job not found in this trial.", True, "job_not_found")
-        return ToolResult(json.dumps(snapshot, ensure_ascii=False))
+        fields = ("job_id", "status", "exit_code", "elapsed_seconds",
+                  "stdout_bytes", "stderr_bytes", "stdout_truncated", "stderr_truncated")
+        return ToolResult(json.dumps(snapshot, ensure_ascii=False),
+                          diagnostics=tuple((key, snapshot[key]) for key in fields if key in snapshot))
 
-    async def _bash(self, args: BashArgs, _context) -> ToolResult:
+    async def _bash(self, args: BashArgs, context: ToolExecutionContext | None) -> ToolResult:
         if args.run_in_background:
             try:
-                job_id = await self.background.start(args.command)
-                return ToolResult(json.dumps({"job_id": job_id, "status": "running"}))
+                async with asyncio.timeout(BACKGROUND_START_SECONDS):
+                    job_id = await self.background.start(args.command)
+                return self._job_result({"job_id": job_id, "status": "running"})
+            except TimeoutError:
+                return ToolResult("Container Bash background launch timed out", True, "timed_out", interrupted="timed_out")
             except RuntimeError as error:
                 return ToolResult(str(error), True, "bash_failed")
-        directory = f"/tmp/mcode-bash-{uuid4().hex}"
-        command = shlex.join(["bash", "-c", files.BASH, "bash", directory, str(args.timeout), args.command])
+        directory = f"{self._bash_root}/{uuid4().hex}"
+        log_bytes = 0
+        if self._bash_log_count < _MAX_FOREGROUND_LOGS:
+            self._bash_log_count += 1
+            log_bytes = LOG_BYTES
+        command = shlex.join([
+            "bash", "-c", SNAPSHOT + files.BASH, "bash", directory, str(args.timeout), args.command,
+            CAPTURE, str(_BASH_OUTPUT), str(log_bytes),
+        ])
         task = asyncio.create_task(self.environment.exec(command, cwd=self.cwd, timeout_sec=args.timeout + 8))
+        interruption = None
         try:
             result = await asyncio.wait_for(asyncio.shield(task), timeout=args.timeout + 5)
-            if result.return_code:
-                message = (result.stderr or result.stdout or "Container Bash wrapper failed").strip()
-                return ToolResult(_bounded(message, 2048), True, "bash_failed")
-            status, stdout, stderr = json.loads(result.stdout or "")
         except TimeoutError:
-            await self._stop_bash(directory, task)
-            raise
+            interruption = "timed_out"
+            result = await self._stop_bash(directory, task)
         except asyncio.CancelledError:
+            result = await self._stop_bash(directory, task)
+            if context is None or not context.cancellation_token.is_cancelled():
+                raise
+            interruption = "cancelled"
+        except RuntimeError:
             await self._stop_bash(directory, task)
-            raise
-        except (RuntimeError, ValueError) as exc:
-            return ToolResult(f"Bash failed: {_bounded(str(exc), 2048)}", True, "bash_failed")
-        if status is None:
-            raise TimeoutError("Bash timed out")
-
-        def render(encoded: str) -> str:
-            data = base64.b64decode(encoded)
-            value = _ANSI.sub("", data[-_BASH_OUTPUT:].decode(errors="replace")).replace("\r", "")
-            return ("[earlier output truncated]\n" if len(data) > _BASH_OUTPUT else "") + value
-
-        return ToolResult(f"Exit code: {status}\nstdout:\n{render(stdout)}\nstderr:\n{render(stderr)}",
-                          status != 0, "nonzero_exit" if status else None)
-
-    async def _stop_bash(self, directory: str, task: asyncio.Task) -> None:
-        cleanup = shlex.join(["bash", "-c", files.STOP_BASH, "bash", directory])
+            return ToolResult("Container Bash execution failed", True, "bash_failed")
+        if result is None or result.return_code:
+            if interruption is not None:
+                return ToolResult(f"Container Bash {interruption}", True, interruption, interrupted=interruption)
+            message = (result.stderr or result.stdout or "").strip() if result is not None else ""
+            message = message or "Container Bash wrapper failed"
+            return ToolResult(_bounded(message, 2048), True, "bash_failed")
         try:
-            await self.environment.exec(cleanup, cwd=self.cwd, timeout_sec=5)
+            status, stdout, stderr, kept = json.loads(result.stdout or "")
+        except ValueError:
+            return ToolResult("Container Bash returned invalid capture metadata", True, "bash_failed")
+        if log_bytes and not kept:
+            self._bash_log_count -= 1
+        if status is None and interruption is None:
+            interruption = "timed_out"
+        if interruption == "cancelled":
+            heading = "Bash cancelled"
+        elif interruption == "timed_out":
+            heading = f"Bash timed out after {args.timeout} seconds"
+        else:
+            heading = f"Exit code: {status}"
+        parts = [heading]
+        diagnostics = [("timeout_seconds", args.timeout), ("cwd", "."), ("exit_code", status)]
+        for name, payload in (("stdout", stdout), ("stderr", stderr)):
+            snapshot = describe_capture(payload, name, directory, logs=bool(kept))
+            parts.append(f"{name}:\n{snapshot[name]}")
+            diagnostics.extend((f"{name}_{field}", snapshot[f"{name}_{field}"]) for field in ("bytes", "truncated"))
+            if path := snapshot.get(f"{name}_log"):
+                size = snapshot[f"{name}_log_bytes"]
+                partial = snapshot[f"{name}_log_truncated"]
+                parts.append(f"{name} log ({size} captured bytes{', partial' if partial else ''}): {path}")
+                diagnostics.extend(((f"{name}_log_id", str(PurePosixPath(path).relative_to(self._bash_root))),))
+        return ToolResult(
+            "\n".join(parts), interruption is not None or status != 0,
+            interruption or ("nonzero_exit" if status else None),
+            interruption, tuple(diagnostics),
+        )
+
+    async def _stop_bash(self, directory: str, task: asyncio.Task[ExecResult]) -> ExecResult | None:
+        cleanup = shlex.join(["bash", "-c", _ACTIVE + files.STOP_BASH, "bash", directory])
+        try:
+            async with asyncio.timeout(5):
+                await self.environment.exec(cleanup, cwd=self.cwd, timeout_sec=5)
         except (RuntimeError, TimeoutError):
             pass
         try:
-            await asyncio.shield(task)
+            async with asyncio.timeout(3):
+                return await asyncio.shield(task)
         except (RuntimeError, TimeoutError):
-            pass
+            task.cancel()
+            return None

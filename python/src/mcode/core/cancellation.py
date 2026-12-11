@@ -5,6 +5,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 logger = logging.getLogger(__name__)
+RUN_DEADLINE = "deadline_exceeded"
 
 
 class RunCancelled(Exception):
@@ -12,17 +13,23 @@ class RunCancelled(Exception):
 
 
 class CancellationToken:
-    def __init__(self) -> None:
+    def __init__(self, deadline_at: float | None = None) -> None:
         self._event = asyncio.Event()
         self._callbacks: list[Callable[[], None]] = []
         self._reason: str | None = None
+        self._deadline_at = deadline_at
+
+    def remaining_seconds(self) -> float | None:
+        if self._deadline_at is None:
+            return None
+        return max(0, self._deadline_at - asyncio.get_running_loop().time())
 
     @property
     def reason(self) -> str | None:
         return self._reason
 
     def cancel(self, reason: str | None = None) -> None:
-        if self.is_cancelled():
+        if self._event.is_set():
             return
         self._reason = reason
         self._event.set()
@@ -31,10 +38,16 @@ class CancellationToken:
             self._notify(callback)
 
     def is_cancelled(self) -> bool:
+        if not self._event.is_set() and self.remaining_seconds() == 0:
+            self.cancel(RUN_DEADLINE)
         return self._event.is_set()
 
     async def wait(self) -> None:
-        await self._event.wait()
+        try:
+            async with asyncio.timeout_at(self._deadline_at):
+                await self._event.wait()
+        except TimeoutError:
+            self.cancel(RUN_DEADLINE)
 
     def add_callback(self, callback: Callable[[], None]) -> None:
         if self.is_cancelled():

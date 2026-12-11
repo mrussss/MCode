@@ -1,4 +1,4 @@
-"""Validate one existing RunTracer stream and summarize its observed measurements."""
+"""校验现有 RunTracer 事件流并汇总实际观测结果。"""
 
 import json
 from collections import Counter
@@ -21,8 +21,10 @@ def _paired(rows: list[dict], name: str, key: str) -> bool:
 def _usage(rows: list[dict], requests: int | None, retries: int | None, complete: bool) -> dict:
     totals = Counter()
     observed = 0
+    partial = 0
     for row in rows:
         usage = row.get("usage")
+        partial += int(row.get("usage_status") == "partial")
         if not isinstance(usage, dict):
             continue
         prompt = usage.get("prompt_tokens")
@@ -44,7 +46,8 @@ def _usage(rows: list[dict], requests: int | None, retries: int | None, complete
             "prompt_tokens_non_cached", "cache_read_tokens", "input_tokens_total", "completion_tokens", "total_tokens",
         )},
         "requests": requests, "retries": retries, "usage_missing_attempts": missing,
-        "usage_complete": complete and missing == 0 and observed <= requests,
+        "usage_partial_attempts": partial,
+        "usage_complete": complete and missing == 0 and not partial and observed <= requests,
     }
 
 
@@ -182,7 +185,7 @@ def collect_metrics(
 
 
 def populate_usage(context: AgentContext, metrics: dict) -> None:
-    # Harbor's aggregate fields have no way to distinguish a partial sum from a complete one.
+    # Harbor 聚合字段无法区分部分 Usage 与完整 Usage。
     if metrics["usage_complete"]:
         usage = metrics["total_usage"] if "total_usage" in metrics else metrics["main_agent_usage"]
         context.n_input_tokens = usage["input_tokens_total"]

@@ -185,7 +185,7 @@ def _literal_search(path: Path, args: SearchArgs, context: ToolExecutionContext)
                 bytes_left -= len(raw)
                 if b"\0" in raw:
                     return []
-                # Deliberately skip oversized lines, while still scanning for binary data.
+                # 跳过超长行，继续检查文件是否含二进制内容。
                 if not continuation and (raw.endswith(b"\n") or len(raw) < _LINE_BYTES):
                     if pattern in raw:
                         try:

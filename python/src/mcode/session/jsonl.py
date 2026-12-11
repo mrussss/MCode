@@ -35,6 +35,12 @@ def private_directory(path: Path, *, tighten: bool = False, create: bool = True)
             path.chmod(0o700, follow_symlinks=False)
 
 
+def private_tool_directory(path: Path) -> None:
+    """仅保护项目管理的 tool-results 及会话子目录，保留自定义会话根的权限。"""
+    private_directory(path.parent, tighten=True)
+    private_directory(path, tighten=True)
+
+
 def _private_open(path: str, flags: int) -> int:
     fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o600)
     try:

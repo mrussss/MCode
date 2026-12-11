@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, 
 from copy import deepcopy
 from typing import Protocol
 
+from my_agent_llm import LLM
 from my_agent_llm.events import (
     ProviderError, StreamDoneEvent, StreamErrorEvent, StreamEvent, TextDeltaEvent, ThinkingDeltaEvent,
 )
@@ -13,7 +14,7 @@ from my_agent_llm.models import Message, MessageContent, ToolCall, TurnOutcome
 from my_agent_llm.stream import closing_stream
 
 from .callbacks import ContextPreparation, MessageCommit, RequestInfo
-from .cancellation import CancellationToken, RunCancelled
+from .cancellation import RUN_DEADLINE, CancellationToken, RunCancelled
 from .events import (
     AgentEnd, AgentStart, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart, MessageUpdate,
     ToolCallUpdate,
@@ -51,11 +52,21 @@ async def _request_model(
     def record_usage(usage: object) -> None:
         nonlocal usage_pairs
         if isinstance(usage, dict):
-            usage_pairs = tuple((key, value) for key, value in usage.items()
-                                if isinstance(key, str) and type(value) is int)
+            reported = tuple((key, value) for key, value in usage.items()
+                             if isinstance(key, str) and type(value) is int)
+            if reported:
+                usage_pairs = reported
 
     async def consume(attempt_id: int, view: list[Message]) -> tuple[Message, list[ToolCall]]:
-        options = {"max_tokens": max_output_tokens} if max_output_tokens is not None else {}
+        nonlocal usage_final, attempt_started, retries_dispatched
+        options = {}
+        if max_output_tokens is not None:
+            options["max_tokens"] = max_output_tokens
+        if isinstance(provider, LLM):
+            options["on_usage"] = record_usage
+        attempt_started = True
+        retries_dispatched += int(retry > 0)
+        emit(MessageStart(attempt_id))
         async with closing_stream(provider.astream_events(view, tools=tools, signal=token, **options)) as stream:
             async for event in stream:
                 match event:
@@ -65,11 +76,13 @@ async def _request_model(
                         await publish_delta(MessageUpdate(attempt_id, reasoning_delta=delta))
                     case StreamErrorEvent() as failure:
                         record_usage((failure.error.metadata or {}).get("usage"))
+                        usage_final = failure.usage_final
                         if failure.stop_reason == "cancelled":
                             token.cancel("external")
                             raise RunCancelled(token.reason)
                         raise failure.failure
                     case StreamDoneEvent(message=message, usage=usage):
+                        usage_final = True
                         metadata = message.metadata or {}
                         reported_usage = usage if usage is not None else metadata.get("usage")
                         record_usage(reported_usage)
@@ -95,48 +108,89 @@ async def _request_model(
     retry_started = False
     success = False
     final_error = None
+    clock = asyncio.get_running_loop().time
+    deadline = None
     try:
         while not token.is_cancelled():
-            view = await token.run(prepare)
-            attempt_id = next_attempt()
-            retries_dispatched += int(retry > 0)
-            usage_pairs = ()
-            emit(MessageStart(attempt_id))
+            preparation_budget = asyncio.timeout_at(deadline)
             try:
-                message, calls = await token.run(lambda: consume(attempt_id, view))
+                async with preparation_budget:
+                    view = await token.run(prepare)
+            except TimeoutError as error:
+                if not preparation_budget.expired():
+                    raise
+                raise ProviderError(
+                    "Model retry budget exhausted", permanent=True, error_type="RetryBudget",
+                ) from error
+            if deadline is None:
+                deadline = clock() + policy.budget_s
+            if clock() >= deadline:
+                raise ProviderError("Model retry budget exhausted", permanent=True, error_type="RetryBudget")
+            attempt_id = next_attempt()
+            attempt_started = False
+            usage_pairs = ()
+            usage_final = False
+            try:
+                budget = asyncio.timeout_at(deadline)
+                async with budget:
+                    message, calls = await token.run(lambda: consume(attempt_id, view))
                 metadata = message.metadata or {}
                 committed = MessageEnd(
                     attempt_id, "committed", str(metadata.get("stop_reason") or "completed"),
                     message.text_content, str(metadata.get("reasoning_content") or ""), usage_pairs,
                 )
             except RunCancelled:
-                emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
+                if attempt_started:
+                    emit(MessageEnd(
+                        attempt_id, "discarded", RUN_DEADLINE if token.reason == RUN_DEADLINE else "cancelled",
+                        usage=usage_pairs, usage_partial=bool(usage_pairs) and not usage_final,
+                    ))
                 raise
             except asyncio.CancelledError:
+                if attempt_started:
+                    emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs,
+                                    usage_partial=bool(usage_pairs) and not usage_final))
                 if asyncio.current_task().cancelling():
                     raise
                 token.cancel("external")
-                emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
                 raise RunCancelled(token.reason) from None
             except Exception as cause:
                 if token.is_cancelled():
-                    emit(MessageEnd(attempt_id, "discarded", "cancelled", usage=usage_pairs))
+                    if attempt_started:
+                        emit(MessageEnd(
+                            attempt_id, "discarded", RUN_DEADLINE if token.reason == RUN_DEADLINE else "cancelled",
+                            usage=usage_pairs, usage_partial=bool(usage_pairs) and not usage_final,
+                        ))
                     raise RunCancelled(token.reason) from cause
-                error = ProviderError.from_exception(cause)
+                error = (
+                    ProviderError("Model retry budget exhausted", permanent=True, error_type="RetryBudget")
+                    if budget.expired() else ProviderError.from_exception(cause)
+                )
                 delay = policy.delay_ms(retry + 1, error)
-                error.retryable = policy.is_retryable(error)
+                if delay is not None and clock() + delay / 1000 >= deadline:
+                    delay = None
                 final_error = str(error)
-                emit(MessageEnd(
-                    attempt_id, "discarded", "error", usage=usage_pairs,
-                    failure=error.diagnostic(),
-                ))
+                if attempt_started:
+                    emit(MessageEnd(
+                        attempt_id, "discarded", "error", usage=usage_pairs,
+                        failure=error.diagnostic(retryable=policy.is_retryable(error)), retry_delay_ms=delay,
+                        usage_partial=bool(usage_pairs) and not usage_final,
+                    ))
                 if delay is None:
                     raise error
                 retry += 1
                 if not retry_started:
                     retry_started = True
                     emit(AutoRetryStart(retry, policy.max_retries, delay, final_error))
-                await policy.wait(delay, token)
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        await policy.wait(delay, token)
+                except TimeoutError as cause:
+                    if token.is_cancelled():
+                        raise RunCancelled(token.reason) from cause
+                    raise ProviderError(
+                        "Model retry budget exhausted", permanent=True, error_type="RetryBudget",
+                    ) from cause
             else:
                 try:
                     await commit(message)
@@ -335,12 +389,16 @@ async def run_agent_loop(
         except Exception as error:
             logger.debug("Core execution failed", exc_info=error)
             error_code = type(error).__name__
+            if isinstance(error, ProviderError) and error.error_type in {"RequestDeadline", "RetryBudget"}:
+                error_code = error.error_type
             stop_reason, fatal = "error", str(error) or error_code
         finally:
             if token.is_cancelled() and error_code is None:
                 stop_reason, fatal, blocked_at_start = "cancelled", None, False
+                if token.reason == RUN_DEADLINE:
+                    stop_reason, fatal, error_code = RUN_DEADLINE, "Run deadline exceeded", "RunDeadlineExceeded"
             queue.close()
-            if not defer_followups or stop_reason in ("error", "cancelled", "blocked"):
+            if not defer_followups or stop_reason in ("error", "cancelled", "blocked", RUN_DEADLINE):
                 queue.clear()
             ending = AgentEnd(stop_reason, iteration, final_text, fatal, blocked_at_start, error_code)
             try:

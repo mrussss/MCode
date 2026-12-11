@@ -5,10 +5,9 @@ from .models import ContextBudget, ContextRequest
 
 
 def guarded_input_tokens(estimated_tokens: int) -> int:
-    """Cover up to 30% relative underestimation at budget checks.
+    """预算检查为最多 30% 的相对低估保留保护余量。
 
-    The previous 404-request replay observed a maximum underestimate of 28.90%.
-    Keep the estimator, output reserve and model window margin independent.
+    历史回放的 404 条请求最多低估 28.90%。保护因子、输出预留及窗口余量独立计算。
     """
     return (10 * estimated_tokens + 6) // 7
 

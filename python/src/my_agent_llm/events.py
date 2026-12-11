@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from math import isfinite
 
 import httpx
+import httpx2
 
 from my_agent_llm.models import Message, ToolCall
 
@@ -88,6 +91,7 @@ class StreamErrorEvent(StreamEvent):
     error: Message
     stop_reason: str = "error"  # 终止原因取值为 "error" 或 "cancelled"。
     exc: Exception | None = None
+    usage_final: bool = False
 
     @property
     def failure(self) -> ProviderError:
@@ -229,36 +233,76 @@ class ProviderError(Exception):
 
     @classmethod
     def from_exception(cls, error: Exception) -> ProviderError:
-        if isinstance(error, cls):
-            # 保持执行语义不变；缺失的底层信息由 diagnostic() 只读补充。
-            return error
+        # 外层明确标记优先，未标记的包装异常从底层补齐分类，不改动原异常。
+        chain: list[Exception] = []
+        current: BaseException | None = error
+        while isinstance(current, Exception) and all(current is not item for item in chain):
+            chain.append(current)
+            current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
 
-        response = getattr(error, "response", None)
-        status = _status_code(error)
-        headers = getattr(response, "headers", None) or {}
-        headers = {str(key).lower(): value for key, value in headers.items()}
-        retry_after = cls._retry_seconds(headers.get("retry-after-ms"), 1000)
-        if retry_after is None:
-            retry_after = cls._retry_seconds(headers.get("retry-after"))
-        code = _provider_code(error)
-        transient = isinstance(
-            error, (ConnectionError, TimeoutError, httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)
-        )
-        if not transient:
-            transient = any(
-                base.__name__ in {"APIConnectionError", "APITimeoutError"}
-                for base in type(error).__mro__
-            )
-        cause = error.__cause__ or error.__context__
+        status = code = retry_after = None
+        transient = permanent = False
+        for item in chain:
+            if isinstance(item, cls):
+                transient |= item.transient
+                permanent |= item.permanent
+                status = item.status_code if status is None else status
+                code = item.provider_code if code is None else code
+                retry_after = item.retry_after if retry_after is None else retry_after
+                if item.permanent or item.status_code is not None or item.transient:
+                    break
+            else:
+                status = _status_code(item) if status is None else status
+                code = _provider_code(item) if code is None else code
+                if retry_after is None:
+                    retry_after = cls._retry_after_header(item)
+                permanent |= isinstance(item, (TypeError, ValueError))
+                transient |= isinstance(item, (
+                    ConnectionError, TimeoutError,
+                    httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError,
+                    httpx2.NetworkError, httpx2.TimeoutException, httpx2.RemoteProtocolError,
+                )) or any(base.__name__ in {"APIConnectionError", "APITimeoutError"} for base in type(item).__mro__)
+                if permanent or status is not None:
+                    break
+
+        permanent |= code in {
+            "insufficient_quota", "billing_hard_limit_reached", "invalid_api_key",
+            "model_not_found", "context_length_exceeded", "content_filter",
+        }
+        if isinstance(error, cls) and (status, transient, permanent, retry_after, code) == (
+            error.status_code, error.transient, error.permanent, error.retry_after, error.provider_code,
+        ):
+            return error
+        cause = chain[1] if len(chain) > 1 else None
+        error_type = error.error_type if isinstance(error, cls) else type(error).__name__
+        if error_type == "ProviderError" and cause is not None:
+            error_type = type(cause).__name__
         return cls(
             str(error),
             status_code=status,
             transient=transient,
-            permanent=isinstance(error, (TypeError, ValueError)) or code in (
-                "insufficient_quota", "billing_hard_limit_reached", "invalid_api_key",
-            ),
+            permanent=permanent,
             retry_after=retry_after,
-            error_type=type(error).__name__,
-            cause_type=type(cause).__name__ if cause is not None and cause is not error else None,
+            error_type=error_type,
+            cause_type=type(cause).__name__ if cause is not None else None,
             provider_code=code,
         )
+
+    @classmethod
+    def _retry_after_header(cls, error: Exception) -> float | None:
+        headers = getattr(getattr(error, "response", None), "headers", None) or {}
+        headers = {str(key).lower(): value for key, value in headers.items()}
+        delay = cls._retry_seconds(headers.get("retry-after-ms"), 1000)
+        if delay is not None:
+            return delay
+        value = headers.get("retry-after")
+        delay = cls._retry_seconds(value)
+        if delay is not None or not isinstance(value, str):
+            return delay
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=UTC)
+            return max(0, (date - datetime.now(UTC)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None

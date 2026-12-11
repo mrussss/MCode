@@ -14,10 +14,12 @@ from uuid import UUID
 from my_agent_llm.events import sanitize_error_message
 from my_agent_llm.models import TurnOutcome
 
+from mcode.core.cancellation import RUN_DEADLINE
 from mcode.core.events import (
     AgentEnd, AgentStart, AutoRetryEnd, AutoRetryStart, CompactionRequest, ContextCompacted, Event,
     MessageEnd, MessageStart, ToolCallEnd, ToolCallStart, ToolCallUpdate,
 )
+from mcode.session.jsonl import private_directory
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +27,7 @@ _RECORDED_EVENTS = (
     AgentStart, AgentEnd, MessageStart, MessageEnd, ToolCallStart, ToolCallEnd,
     ToolCallUpdate, ContextCompacted, CompactionRequest, AutoRetryStart, AutoRetryEnd,
 )
-_STOP_REASONS = {reason.value for reason in TurnOutcome} | {"blocked", "cancelled", "error", "tool_terminated"}
+_STOP_REASONS = {reason.value for reason in TurnOutcome} | {"blocked", "cancelled", "error", "tool_terminated", RUN_DEADLINE}
 
 
 def _elapsed(start: float | None, end: float) -> float | None:
@@ -53,6 +55,7 @@ class _Run:
     attempt_statuses: Counter[str] = field(default_factory=Counter)
     tool_statuses: Counter[str] = field(default_factory=Counter)
     model_attempts: int = 0
+    usage_statuses: Counter[str] = field(default_factory=Counter)
     tool_calls: int = 0
     retries: int = 0
     compactions: int = 0
@@ -91,7 +94,7 @@ class RunTracer:
                     return
                 if str(UUID(run_id)) != run_id:
                     raise ValueError("Invalid run ID")
-                self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+                private_directory(self.root, tighten=True)
                 file = open(self.root / f"{run_id}.jsonl", "x", encoding="utf-8", opener=self._open)
                 self._run = _Run(file, run_id, session_id, branch_id)
             self._record(self._run, event, perf_counter())
@@ -118,6 +121,7 @@ class RunTracer:
                 run.write(
                     "run_summary", duration_ms=duration, iterations=event.iterations, model_attempts=run.model_attempts,
                     attempt_statuses=dict(run.attempt_statuses), usage=dict(run.usage),
+                    usage_statuses=dict(run.usage_statuses),
                     tool_calls=run.tool_calls, tool_statuses=dict(run.tool_statuses), retries=run.retries,
                     compactions=run.compactions, compaction_token_delta=run.compaction_token_delta,
                     compaction_requests=run.compaction_requests, compaction_retries=0,
@@ -128,6 +132,8 @@ class RunTracer:
                 run.write("model_attempt_started", attempt_id=event.attempt_id)
             case MessageEnd():
                 usage = {key: count for key, count in event.usage if isinstance(key, str) and type(count) is int}
+                usage_status = "unknown" if not usage else "partial" if event.usage_partial else "reported"
+                run.usage_statuses[usage_status] += 1
                 run.usage.update(usage)
                 run.attempt_statuses[event.status] += 1
                 failure = event.failure
@@ -141,7 +147,7 @@ class RunTracer:
                     "model_attempt_ended", attempt_id=event.attempt_id, status=event.status,
                     stop_reason=_stop_reason(event.stop_reason),
                     attempt_elapsed_ms=_elapsed(run.attempts.pop(event.attempt_id, None), now),
-                    usage=usage, **diagnostics,
+                    usage=usage, usage_status=usage_status, retry_delay_ms=event.retry_delay_ms, **diagnostics,
                 )
             case ToolCallStart():
                 run.tools[event.tool_call_id] = now
@@ -159,6 +165,8 @@ class RunTracer:
                     "tool_call_ended", tool_call_id=event.tool_call_id, tool_name=event.tool_name,
                     status=event.status, error_code=event.error_code,
                     tool_call_elapsed_ms=_elapsed(run.tools.pop(event.tool_call_id, None), now),
+                    approval_wait_ms=event.approval_ms, execution_ms=event.execution_ms,
+                    diagnostics=dict(event.diagnostics),
                 )
             case CompactionRequest(status="started"):
                 run.compaction_attempts[event.attempt_id] = now

@@ -3,6 +3,7 @@
 import asyncio
 import inspect
 import logging
+import math
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -16,7 +17,7 @@ from mcode.context import ContextManager, ContextRequest
 from mcode.context.bridge import instruction
 from mcode.context.errors import CompactionValidationError
 from mcode.core.callbacks import PreparedRequest, RequestInfo
-from mcode.core.cancellation import CancellationToken, RunCancelled
+from mcode.core.cancellation import RUN_DEADLINE, CancellationToken, RunCancelled
 from mcode.core.events import AgentEnd, AgentStart, CompactionRequest, ContextCompacted, ContextWarning, Event
 from mcode.core.hooks import HookRegistry
 from mcode.core.loop import ModelProvider, run_agent_loop
@@ -83,7 +84,11 @@ class Harness:
         model: str | None = None,
         provider_name: str | None = None,
         max_output_tokens: int | None = None,
+        run_deadline_s: float | None = None,
     ) -> None:
+        if run_deadline_s is not None and (not math.isfinite(run_deadline_s) or run_deadline_s <= 0):
+            raise ValueError("Run deadline must be finite and positive")
+        self._run_deadline_s = run_deadline_s
         self._provider = provider.without_sdk_retries() if isinstance(provider, LLM) else provider
         config = provider.config if isinstance(provider, LLM) else None
         self._model = model or (config.model if config else None) or "unknown"
@@ -120,7 +125,7 @@ class Harness:
         if active is None:
             return False
         loop, token, queue = active
-        if queue.is_closed or token.is_cancelled():
+        if queue.is_closed or token.reason is not None:
             return False
 
         def cancel_if_active() -> None:
@@ -133,6 +138,8 @@ class Harness:
         except RuntimeError:
             owner = False
         if owner:
+            if token.is_cancelled():
+                return False
             cancel_if_active()
         else:
             try:
@@ -180,10 +187,12 @@ class Harness:
         content = user_input if user_input is not None else prompt
         assert content is not None
         history = [message.model_copy(deep=True) for message in messages]
-        token = CancellationToken()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._run_deadline_s if self._run_deadline_s is not None else None
+        token = CancellationToken(deadline)
         delivery = CancellationToken()
         queue = MessageQueue(*self._queue_modes)
-        self._active = asyncio.get_running_loop(), token, queue
+        self._active = loop, token, queue
         observers = self._observers if on_event is None else (*self._observers, on_event)
         runner = asyncio.create_task(self._execute(
             token, queue, history, content, system_prompt, observers, delivery, session,
@@ -359,6 +368,10 @@ class Harness:
             chars = view.request_chars
             last_estimate = request, chars if chars is not None else self.context.estimator.count_chars(request, view.messages)
             events: list[Event] = []
+            remaining = token.remaining_seconds()
+            if remaining is not None and remaining <= 60 and RUN_DEADLINE not in warnings_seen:
+                events.append(ContextWarning("The run has less than one minute remaining."))
+                warnings_seen.add(RUN_DEADLINE)
             for warning in view.warnings:
                 if warning not in warnings_seen:
                     events.append(ContextWarning(warning))
@@ -418,6 +431,7 @@ class Harness:
     def _status(ending: AgentEnd) -> RunStatus:
         return {
             "cancelled": RunStatus.CANCELLED,
+            RUN_DEADLINE: RunStatus.CANCELLED,
             "error": RunStatus.FAILED,
             "blocked": RunStatus.BLOCKED,
         }.get(ending.stop_reason, RunStatus.COMPLETED)
@@ -439,14 +453,19 @@ class Harness:
     @staticmethod
     async def _notify(event: Event, observers: tuple[Observer, ...], delivery: CancellationToken) -> None:
         for observer in observers:
-            if delivery.is_cancelled():
-                return
+            # 取消消费者的等待时仍向同步 Trace 等观察者交付已产生的事件。
+            if delivery.is_cancelled() and inspect.iscoroutinefunction(observer):
+                continue
             try:
                 outcome = observer(event)
                 if inspect.isawaitable(outcome):
+                    if delivery.is_cancelled():
+                        if inspect.iscoroutine(outcome):
+                            outcome.close()
+                        continue
                     await delivery.run(lambda: outcome)
             except RunCancelled:
-                return
+                continue
             except asyncio.CancelledError:
                 if asyncio.current_task().cancelling():
                     raise

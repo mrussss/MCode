@@ -26,7 +26,7 @@ class Session:
 
     @property
     def tool_results_dir(self) -> Path:
-        """Stable directory for tool output offloaded from the model view."""
+        """保存本会话派生的工具输出文件，跟随会话生命周期。"""
         return self._storage.path.parent / "tool-results" / self.session_id
 
     def _ensure_open(self) -> None:

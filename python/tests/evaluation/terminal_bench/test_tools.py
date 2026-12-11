@@ -142,8 +142,11 @@ def test_bash_exit_truncation_timeout_and_cancellation(tmp_path):
         bounded = await call(registry, "bash", command="printf '%08000dlast' 0")
         assert "truncated" in bounded.content and "last" in bounded.content
         assert len(bounded.content.encode()) < 7300
-        with pytest.raises(TimeoutError):
-            await call(registry, "bash", command="sleep 10", timeout=1)
+        log_path = next(line.rsplit(": ", 1)[-1] for line in bounded.content.splitlines() if line.startswith("stdout log"))
+        assert "last" in (await call(registry, "read", path=log_path)).content
+        timed = await call(registry, "bash", command="echo BEFORE_TIMEOUT; sleep 10", timeout=1)
+        assert timed.interrupted == "timed_out"
+        assert "BEFORE_TIMEOUT" in timed.content
         task = asyncio.create_task(call(registry, "bash", command="printf ready > ready; sleep 3; touch survived"))
         async with asyncio.timeout(3):
             while not (tmp_path / "ready").exists():
@@ -182,7 +185,8 @@ def test_background_isolation_output_and_abort(tmp_path):
             status = await wait_for_status(completed, lambda row: row["status"] != "running")
             assert status["status"] == "failed" and status["exit_code"] == 7
             assert status["stdout"].endswith("last") and status["stdout_truncated"]
-            assert len(status["stdout"]) == 4096 and status["stderr"] == "failure"
+            assert len(status["stdout"]) < 5 * 1024 and status["stderr"] == "failure"
+            assert status["stdout_bytes"] == 5004
 
             running = json.loads((await call(
                 registry, "bash", command="echo ready; sleep 20", run_in_background=True,

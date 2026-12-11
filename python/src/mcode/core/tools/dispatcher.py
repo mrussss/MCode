@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import math
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -10,15 +12,26 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ValidationError
 
 from my_agent_llm.models import Message, ToolCall
+from my_agent_llm.events import sanitize_error_message
 
 from ..cancellation import CancellationToken, RunCancelled
 from ..events import Event, ToolCallEnd, ToolCallStart, ToolCallUpdate
 from ..hooks import HookRegistry, ToolCallHook, ToolResultHook
-from .catalog import ToolCallResult, ToolContent, ToolExecutionContext, ToolRegistry, ToolSpec
+from .catalog import ToolCallResult, ToolContent, ToolDiagnostics, ToolExecutionContext, ToolRegistry, ToolSpec
 from .executor import Execution, ToolExecutor, failure
 
 logger = logging.getLogger(__name__)
 _TRUNCATION = b"\n[output truncated]"
+_DIAGNOSTIC_KEY = re.compile(r"[a-z][a-z0-9_]{0,47}")
+
+
+def _safe_diagnostics(fields: ToolDiagnostics) -> ToolDiagnostics:
+    # 诊断只允许受限的标量，避免把工具输出、任意对象或可变数据送给观察者。
+    return tuple(
+        (key, sanitize_error_message(value, limit=128) if isinstance(value, str) else value)
+        for key, value in fields[:24] if isinstance(key, str) and _DIAGNOSTIC_KEY.fullmatch(key)
+        and (value is None or type(value) in (str, int, bool) or type(value) is float and math.isfinite(value))
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +113,7 @@ class ToolDispatcher:
     ) -> ToolCallResult:
         event_loop = asyncio.get_running_loop()
         phase = "preparing"
+        waiting_since = approval_ms = execution_ms = None
         emit(ToolCallStart(call.id, call.name))
 
         def report_progress(progress: str) -> None:
@@ -120,13 +134,16 @@ class ToolDispatcher:
                     pass  # 同步处理器可能在超时后继续运行，此时事件循环可能已关闭。
 
         def on_waiting() -> None:
+            nonlocal waiting_since
             if phase == "authorizing" and not token.is_cancelled():
+                if waiting_since is None:
+                    waiting_since = event_loop.time()
                 emit(ToolCallUpdate(call.id, call.name, "awaiting_permission"))
 
         context = ToolExecutionContext(call.id, token, report_progress)
 
         async def process() -> Execution:
-            nonlocal phase
+            nonlocal phase, approval_ms, execution_ms
             if token.is_cancelled():
                 return failure("cancelled", "Tool cancelled before execution")
             if incomplete or call.error:
@@ -168,6 +185,9 @@ class ToolDispatcher:
             except Exception:
                 logger.exception("Permission gate failed for %s", call.name)
                 return failure("rejected", "Permission check failed")
+            finally:
+                if waiting_since is not None:
+                    approval_ms = (event_loop.time() - waiting_since) * 1000
             if token.is_cancelled():
                 return failure("cancelled", "Tool cancelled before execution")
             if decision.outcome != "allow":
@@ -175,9 +195,11 @@ class ToolDispatcher:
 
             phase = "running"
             emit(ToolCallUpdate(call.id, call.name, "running"))
+            started = event_loop.time()
             try:
                 return await self.executor.execute(tool, args, context)
             finally:
+                execution_ms = (event_loop.time() - started) * 1000
                 phase = "finishing"
 
         try:
@@ -213,7 +235,10 @@ class ToolDispatcher:
                 pass  # 保留取消前已经取得的工具结果。
 
         result = replace(result, content=content)
-        emit(ToolCallEnd(call.id, call.name, status, result.error_code))
+        emit(ToolCallEnd(
+            call.id, call.name, status, result.error_code, approval_ms, execution_ms,
+            _safe_diagnostics(result.diagnostics),
+        ))
         return ToolCallResult(call.id, call.name, result, terminate)
 
     def _limit(self, content: ToolContent) -> ToolContent:

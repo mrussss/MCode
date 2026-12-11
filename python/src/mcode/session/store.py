@@ -46,7 +46,7 @@ def decode_records(records: list[dict]) -> list[SessionRecord]:
 
 class SessionStore:
     def __init__(self, root: Path | str | None = None) -> None:
-        self.root = Path(root) if root is not None else Path.home() / ".mcode" / "sessions"
+        self.root = Path(root).absolute() if root is not None else Path.home() / ".mcode" / "sessions"
         self._managed_root = root is None
 
     def _path(self, session_id: str) -> Path:
@@ -133,9 +133,16 @@ class SessionStore:
             raise SessionNotFoundError("Session does not exist")
         storage = JsonlSessionStorage(path, writer=True, managed_root=self._managed_root)
         try:
+            # rmtree 不跟随末级链接，仍需防止共享的派生目录被链接到外部。
+            if (self.root / "tool-results").is_symlink():
+                raise SessionPersistenceError("Expected a real tool-results directory")
             path.unlink()
             self.task_path(session_id).unlink(missing_ok=True)
-            shutil.rmtree(self.tool_results_path(session_id), ignore_errors=True)
+            derived = self.tool_results_path(session_id)
+            if derived.is_symlink():
+                derived.unlink()
+            elif derived.exists():
+                shutil.rmtree(derived)
             sync_directory(self.root)
         except FileNotFoundError as error:
             raise SessionNotFoundError("Session does not exist") from error

@@ -1,4 +1,4 @@
-"""Instructions for the container workspace."""
+"""容器工作区的模型指令。"""
 
 def benchmark_prompt(cwd: str) -> str:
     return (

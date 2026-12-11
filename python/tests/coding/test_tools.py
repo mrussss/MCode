@@ -234,7 +234,7 @@ def alive(pid):
     try:
         # A dead orphan can wait briefly for PID 1 to reap it.
         return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return False
 
 
@@ -250,14 +250,20 @@ def test_bash_timeout_progress_exit_and_group_cleanup(runtime, verify):
         assert result.error_code == "command_failed" and result.content.startswith("Exit code: 9")
         assert str(project) in result.content and "stderr:\nstderr" in result.content
         assert any(getattr(event, "phase", "") == "progress" for event in seen)
-        result = await run("bash", command="yes abc | head -c 1500000; printf END")
-        assert "END" in result.content and "truncated" in result.content and len(result.content) < 15_000
+        result = await run("bash", timeout=600, command="echo FIRST; yes abc | head -c 1500000; printf END")
+        assert "FIRST" in result.content and "END" in result.content
+        assert "truncated" in result.content and len(result.content) < 15_000
+        log = next(line.rsplit(": ", 1)[-1] for line in result.content.splitlines() if line.startswith("stdout log"))
+        log_path = Path(log)
+        assert log_path.is_absolute() and log_path.read_bytes().startswith(b"FIRST\n")
+        assert log_path.stat().st_size == 128 * 1024 and stat.S_IMODE(log_path.stat().st_mode) == 0o600
         separate = "sleep 120 & printf '%s' $! > child.pid"
         assert not (await run("bash", command=separate)).is_error
         verify("process_residue", [alive(int((project / "child.pid").read_text()))])
         began = monotonic()
-        result = await run("bash", command=separate + "; wait", timeout=1)
+        result = await run("bash", command="echo BEFORE_TIMEOUT; " + separate + "; wait", timeout=1)
         assert result.error_code == "timed_out" and monotonic() - began < 3
+        assert "BEFORE_TIMEOUT" in result.content
         verify("process_residue", [alive(int((project / "child.pid").read_text()))])
         assert (await run("bash", command="rm -rf /")).error_code == "rejected"
 
@@ -313,12 +319,11 @@ def test_background_bash_returns_before_exit_and_caps_both_output_streams(runtim
             assert len(gate.prompts) == 1 and "Start background Bash" in gate.prompts[0].summary
             (project / "release").touch()
             async with asyncio.timeout(3):
-                while status["status"] == "running":
-                    await asyncio.sleep(.02)
-                    status = json.loads((await run("background_status", job_id=job_id)).content)
+                status = json.loads((await run("background_status", job_id=job_id, wait_seconds=2)).content)
             assert status["status"] == "failed" and status["exit_code"] == 7
             for key, end in (("stdout", "OUT"), ("stderr", "ERR")):
-                assert status[f"{key}_truncated"] and len(status[key].encode()) == 4 * 1024
+                assert status[f"{key}_truncated"] and len(status[key].encode()) < 5 * 1024
+                assert status[f"{key}_bytes"] == 100_003
                 assert status[key].endswith(end)
             assert json.loads((await run("background_kill", job_id=job_id)).content) == status
         finally:

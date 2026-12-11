@@ -14,6 +14,8 @@ from .openai import OpenAIProvider, _ToolCallAccumulator
 class DeepSeekProvider(OpenAIProvider):
     """DeepSeek provider：复用 OpenAI 兼容翻译，额外提取 reasoning_content。"""
 
+    _captures_wire_usage = False  # DeepSeek 通过独立的 Usage 块提前报告。
+
     def __init__(self, config: Config, client=None, async_client=None):
         """初始化。默认 base_url 指向 deepseek。"""
         updates = {}

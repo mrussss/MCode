@@ -32,7 +32,10 @@ class ToolExecutor:
     async def execute(
         self, tool: ToolSpec[Any], args: BaseModel, context: ToolExecutionContext
     ) -> Execution:
+        completed: ToolResult | None = None
+
         async def invoke() -> ToolResult:
+            nonlocal completed
             handler = tool.handler
             if inspect.iscoroutinefunction(handler) or inspect.iscoroutinefunction(getattr(handler, "__call__", None)):
                 result = handler(args, context)
@@ -42,14 +45,17 @@ class ToolExecutor:
                 result = await result
             if not isinstance(result, ToolResult):
                 raise TypeError("Tool handler must return ToolResult")
+            completed = result
             return result
 
         timeout = asyncio.timeout(tool.timeout_s if tool.timeout_s is not None else self.default_timeout_s)
         try:
             async with timeout:
                 result = await context.cancellation_token.run(invoke)
-            return ("error" if result.is_error else "success"), result
+            return result.interrupted or ("error" if result.is_error else "success"), result
         except RunCancelled:
+            if completed is not None and completed.interrupted == "cancelled":
+                return "cancelled", completed
             return failure("cancelled", "Tool execution interrupted")
         except asyncio.CancelledError:
             if asyncio.current_task().cancelling():

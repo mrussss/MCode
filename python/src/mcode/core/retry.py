@@ -29,6 +29,7 @@ class AutoRetryPolicy:
     base_delay_ms: float = 2000
     max_delay_ms: float = 30000
     jitter: float = 0.2
+    budget_s: float = 600
 
     def __post_init__(self) -> None:
         if self.max_retries < 0 or any(
@@ -36,6 +37,8 @@ class AutoRetryPolicy:
             for value in (self.base_delay_ms, self.max_delay_ms, self.jitter)
         ):
             raise ValueError("Retry settings must be finite and nonnegative")
+        if not math.isfinite(self.budget_s) or self.budget_s <= 0:
+            raise ValueError("Model retry budget must be finite and positive")
 
     def is_retryable(self, error: ProviderError) -> bool:
         if error.permanent:

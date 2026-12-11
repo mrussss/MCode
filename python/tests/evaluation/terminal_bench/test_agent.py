@@ -96,7 +96,7 @@ def test_harness_request_and_trace_round_trip(tmp_path, monkeypatch, isolated, w
     monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kwargs: client_class(http_client=client, **kwargs))
     isolated.exec.side_effect = [
         ExecResult(stdout="/app\n", return_code=0),
-        ExecResult(stdout='[0,"L2FwcAo=",""]', return_code=0),
+        ExecResult(stdout='[0,[5,0,0,1,"L2FwcAo=","",[]],null,0]', return_code=0),
     ]
     agent = adapter.MCodeHarborAgent(logs_dir=tmp_path, model_name="deepseek/deepseek-flash",
                                      extra_env={"MCODE_API_KEY": "mock-host-key"})

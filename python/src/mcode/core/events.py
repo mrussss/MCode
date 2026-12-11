@@ -45,6 +45,8 @@ class MessageEnd:
     reasoning: str = ""
     usage: tuple[tuple[str, int], ...] = ()
     failure: ProviderFailure | None = None
+    retry_delay_ms: float | None = None
+    usage_partial: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,9 @@ class ToolCallEnd:
     tool_name: str
     status: ToolStatus
     error_code: str | None = None
+    approval_ms: float | None = None
+    execution_ms: float | None = None
+    diagnostics: tuple[tuple[str, str | int | float | bool | None], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

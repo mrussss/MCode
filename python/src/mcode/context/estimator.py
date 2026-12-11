@@ -1,4 +1,4 @@
-"""Estimate wire input using the character ratio from My-Pi-Agent."""
+"""使用 My-Pi-Agent 的字符比例估算实际模型输入。"""
 
 import json
 
@@ -27,7 +27,7 @@ def _without_image_data(message: dict) -> dict:
 
 
 def _wire_chars(payload: dict) -> int:
-    # Work on provider output so images dropped by the provider do not count.
+    # 基于 Provider 序列化结果计数，已过滤的图片不占预算。
     images = 0
 
     def redact(value):
@@ -49,7 +49,7 @@ def _wire_chars(payload: dict) -> int:
         if "inlineData" in value:
             images += 1
             return {**value, "inlineData": {k: v for k, v in value["inlineData"].items() if k != "data"}}
-        # Tool arguments and schemas are data, even when they contain image-like keys.
+        # 工具参数和 Schema 按数据计数，即使其中包含类似图片字段的键。
         return {key: item if key in {"tools", "tool_calls", "input", "functionCall", "functionResponse", "metadata"}
                 else redact(item) for key, item in value.items()}
 
@@ -71,7 +71,7 @@ class TokenEstimator:
             inputs.extend(_without_image_data(message) for message in messages)
             provider = PROVIDER_REGISTRY.get(request.provider)
             if provider is None:
-                # Standalone Context callers have no Provider serializer.
+                # 独立 Context 调用方可能没有 Provider 序列化器。
                 payload = {"messages": inputs, "tools": request.tool_schemas}
             else:
                 payload = provider.model_input([Message.model_validate(message) for message in inputs], request.tool_schemas)
@@ -95,8 +95,7 @@ class TokenEstimator:
             if not {"prompt_cache_hit_tokens", "prompt_tokens_details"} & usage.keys():
                 parts.extend(usage.get(key, 0) for key in ("cache_read_tokens", "cache_write_tokens"))
         else:
-            # Raw input_tokens generally includes its cache breakdown. Anthropic's
-            # native input_tokens excludes both cache reads and cache creation.
+            # 通常 input_tokens 已包含缓存分项。Anthropic 原生字段另计缓存读取和写入。
             parts = [usage.get("input_tokens")]
             if request.provider == "anthropic":
                 parts.extend(usage.get(key, 0) for key in ("cache_read_input_tokens", "cache_creation_input_tokens"))

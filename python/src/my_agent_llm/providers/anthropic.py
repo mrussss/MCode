@@ -15,6 +15,8 @@ from ._base import Provider
 class AnthropicProvider(Provider):
     """Anthropic (Claude) provider 实现。"""
 
+    _captures_wire_usage = True
+
     def __init__(self, config: Config, client=None, async_client=None):
         """初始化。client/async_client 可注入（测试缝隙）。"""
         self.config = config
@@ -24,7 +26,7 @@ class AnthropicProvider(Provider):
             return
         kwargs = {
             "api_key": config.api_key,
-            "timeout": config.timeout,
+            "timeout": config.network_timeout(),
             "max_retries": config.max_retries,
         }
         if config.base_url:
@@ -302,6 +304,7 @@ class AnthropicProvider(Provider):
         system, ant_messages = self._convert_messages(messages)
         ant_tools = self._resolve_tools(tools, kwargs)
         kwargs.pop("tools", None)
+        on_usage = kwargs.pop("_on_usage", None)
         async with self.async_client.messages.stream(  # pyright: ignore[reportCallIssue, reportArgumentType]
             model=model,
             messages=ant_messages,
@@ -310,8 +313,21 @@ class AnthropicProvider(Provider):
             **({"tools": ant_tools} if ant_tools else {}),
             **kwargs,
         ) as stream:
-            async for text in stream.text_stream:
-                yield StreamChunk(content=text, finish_reason=None)
+            if on_usage is None:
+                async for text in stream.text_stream:
+                    yield StreamChunk(content=text, finish_reason=None)
+            else:
+                async for event in stream:
+                    if event.type in {"message_start", "message_delta"}:
+                        snapshot = stream.current_message_snapshot
+                        if usage := self._extract_usage(snapshot):
+                            for source, field in (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens")):
+                                if getattr(snapshot.usage, source, None) is None:
+                                    usage.pop(field, None)
+                                    usage.pop("total_tokens", None)
+                            on_usage(usage)
+                    elif event.type == "text":
+                        yield StreamChunk(content=event.text, finish_reason=None)
             final = await stream.get_final_message()
             if final.stop_reason is None:
                 raise ProviderError("Anthropic stream ended without a stop reason", transient=True)

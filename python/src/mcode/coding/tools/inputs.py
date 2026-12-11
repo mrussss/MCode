@@ -7,6 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 TEXT_BYTES = 44 * 1024
 FILE_BYTES = 1024 * 1024
 BASH_SECONDS = 120
+BASH_MAX_SECONDS = 600
+BASH_CLEANUP_SECONDS = 15
+BACKGROUND_START_SECONDS = 12
+BACKGROUND_WAIT_SECONDS = 20
 
 type PathInput = Annotated[str, StringConstraints(min_length=1, max_length=4096, pattern=r"^[^\x00]+$")]
 
@@ -52,9 +56,15 @@ class SearchArgs(PathArgs):
 
 class BashArgs(Input):
     command: str = Field(min_length=1, max_length=8192, pattern=r"^[^\x00]+$")
-    timeout: int = Field(BASH_SECONDS, ge=1, le=BASH_SECONDS, description="Foreground run time limit in seconds.")
+    timeout: int = Field(BASH_SECONDS, ge=1, le=BASH_MAX_SECONDS, description="Foreground run time limit in seconds.")
     run_in_background: bool = Field(False, description="Return a managed job ID and keep Bash running in its process group.")
 
 
 class BackgroundJobArgs(Input):
     job_id: str = Field(pattern=r"^bg_[0-9a-f]{32}$")
+
+
+class BackgroundStatusArgs(BackgroundJobArgs):
+    wait_seconds: int = Field(
+        0, ge=0, le=BACKGROUND_WAIT_SECONDS, description="Wait up to this many seconds for the job to finish.",
+    )

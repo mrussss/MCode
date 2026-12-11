@@ -11,6 +11,46 @@ from mcode.harness.run import Harness, RunStatus
 from my_agent_llm import LLM, Config
 
 
+@pytest.mark.parametrize("limit", ["request", "retry", "run"])
+def test_model_deadline_closes_stream_and_delivers_partial_usage(monkeypatch, limit):
+    import asyncio
+
+    from mcode.core.events import AgentEnd, MessageEnd
+    from mcode.core.retry import AutoRetryPolicy
+    from my_agent_llm.models import StreamChunk
+    from my_agent_llm.providers.openai import OpenAIProvider
+
+    closed = []
+    events = []
+
+    async def stream(self, *args, **kwargs):
+        try:
+            yield StreamChunk(content="partial", usage={"prompt_tokens": 12})
+            await asyncio.sleep(10)
+        finally:
+            closed.append(True)
+
+    monkeypatch.setattr(OpenAIProvider, "achat_stream", stream)
+    sdk = LLM(Config(
+        model="test", api_key="fixture", max_retries=0, request_deadline_s=0.05 if limit == "request" else 10,
+    ))
+    harness = Harness(
+        sdk, permission_gate=object(), observers=(events.append,),
+        retry_policy=AutoRetryPolicy(max_retries=0, budget_s=0.05 if limit == "retry" else 10),
+        run_deadline_s=0.05 if limit == "run" else None,
+    )
+    result = asyncio.run(harness.run("start"))
+    [ended] = [event for event in events if isinstance(event, MessageEnd)]
+    assert ended.status == "discarded" and ended.usage == (("prompt_tokens", 12),) and ended.usage_partial
+    assert len([event for event in events if isinstance(event, AgentEnd)]) == 1
+    assert closed == [True] and [message.role for message in result.messages] == ["user"]
+    if limit == "run":
+        assert result.state.status == RunStatus.CANCELLED and result.state.stop_reason == "deadline_exceeded"
+    else:
+        assert result.state.status == RunStatus.FAILED
+        assert ended.failure.error_type == ("RequestDeadline" if limit == "request" else "RetryBudget")
+
+
 def sse(delta, finish):
     data = {
         "id": "example", "object": "chat.completion.chunk", "created": 1, "model": "local",

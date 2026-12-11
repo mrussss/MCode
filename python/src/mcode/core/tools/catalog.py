@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import math
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -12,6 +12,7 @@ from my_agent_llm.models import Message, MessageContent
 from ..cancellation import CancellationToken
 
 type ToolContent = MessageContent
+type ToolDiagnostics = tuple[tuple[str, str | int | float | bool | None], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +20,8 @@ class ToolResult:
     content: ToolContent
     is_error: bool = False
     error_code: str | None = None
+    interrupted: Literal["timed_out", "cancelled"] | None = None
+    diagnostics: ToolDiagnostics = ()
 
 
 @dataclass(frozen=True, slots=True, weakref_slot=True)

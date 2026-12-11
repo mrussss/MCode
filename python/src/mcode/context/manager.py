@@ -86,7 +86,9 @@ class ContextManager:
             return guarded_input_tokens(measure(items, current_summary)[1])
 
         directory = self.tool_results_dir
-        if directory is None and session is not None:
+        managed_directory = directory is None and session is not None
+        if managed_directory:
+            assert session is not None
             directory = session.tool_results_dir
         oversized = self.offload.enabled and any(
             item.message.get("role") == "tool" and isinstance(item.message.get("content"), str)
@@ -95,7 +97,7 @@ class ContextManager:
         raw_chars = raw_tokens = None
         if oversized and directory is not None:
             raw_chars, raw_tokens = measure(visible, summary)
-        offload = offload_tool_outputs(visible, directory, self.offload)
+        offload = offload_tool_outputs(visible, directory, self.offload, managed=managed_directory)
         visible = offload.history
         chars, tokens = measure(visible, summary)
         if raw_chars is None:

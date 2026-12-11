@@ -18,7 +18,7 @@ from uuid import uuid4
 from pydantic import BaseModel
 
 from my_agent_llm import LLM, Config, Message, MessageContent
-from my_agent_llm.config import ReasoningEffort
+from my_agent_llm.config import DEFAULT_REQUEST_DEADLINE_SECONDS, ReasoningEffort
 from my_agent_llm.providers.registry import PROVIDER_REGISTRY
 
 from mcode.coding.agent import CodingAgent
@@ -27,8 +27,8 @@ from mcode.coding.workspace import Workspace
 from mcode.context import ContextManager
 from mcode.context.errors import ContextError
 from mcode.context.estimator import TokenEstimator
-from mcode.core.cancellation import CancellationToken
-from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart
+from mcode.core.cancellation import RUN_DEADLINE, CancellationToken
+from mcode.core.events import AgentEnd, AutoRetryEnd, AutoRetryStart, Event, MessageEnd, MessageStart, ToolCallEnd
 from mcode.session import CompactionEntry, Session, SessionStore
 from mcode.session.errors import SessionError, SessionNotFoundError
 from mcode.core.tools.dispatcher import PermissionDecision
@@ -43,6 +43,9 @@ from .trace import RunTracer
 logger = logging.getLogger(__name__)
 
 _ERROR_MESSAGES = {
+    "RunDeadlineExceeded": "The run reached its time limit.",
+    "RequestDeadline": "The model request reached its time limit.",
+    "RetryBudget": "The model retry budget was exhausted.",
     "SessionNotFoundError": "Session does not exist.",
     "SessionBusyError": "Session is in use.",
     "SessionCorruptionError": "The session log is damaged.",
@@ -188,6 +191,10 @@ class RpcKernel:
             self._tracer.observe(event, run_id=state.run_id, session_id=state.session_id, branch_id=state.branch_id)
         name = _EVENT_NAME.sub("_", type(event).__name__).lower()
         payload = asdict(event)
+        if isinstance(event, ToolCallEnd):
+            payload.pop("diagnostics")
+            payload.pop("approval_ms")
+            payload.pop("execution_ms")
         event_type = _EVENT_TYPES.get(name)
         if isinstance(event, MessageStart):
             payload["message"] = {"role": "assistant", "content": ""}
@@ -195,11 +202,14 @@ class RpcKernel:
             if event.status == "committed":
                 event_type = "assistant_message_committed"
             payload.pop("failure", None)
+            payload.pop("retry_delay_ms", None)
+            payload.pop("usage_partial", None)
             payload["message"] = {"role": "assistant", "content": event.text}
             payload["usage"] = dict(event.usage)
         if isinstance(event, AgentEnd):
             event_type = {
                 "error": "run_failed", "cancelled": "run_cancelled", "blocked": "run_blocked",
+                RUN_DEADLINE: "run_cancelled",
             }.get(event.stop_reason, "run_completed")
             if event.error:
                 payload["error"] = _ERROR_MESSAGES.get(event.error_code, "The run could not complete.")
@@ -227,6 +237,9 @@ class RpcKernel:
                 api_key=os.environ.get("MCODE_API_KEY") or os.environ.get(f"{prefix}_API_KEY"),
                 base_url=os.environ.get("MCODE_BASE_URL") or os.environ.get(f"{prefix}_BASE_URL"),
                 reasoning_effort=self._thinking if provider == "deepseek" else None,
+                request_deadline_s=self._positive_int(
+                    os.environ.get("MCODE_REQUEST_DEADLINE_SECONDS"), "MCODE_REQUEST_DEADLINE_SECONDS",
+                ) or DEFAULT_REQUEST_DEADLINE_SECONDS,
                 max_retries=0,
             ))
             if self._coding is None:
@@ -242,6 +255,7 @@ class RpcKernel:
                 context=ContextManager(estimator=self._token_estimator),
                 context_window=self._context_window or self._positive_int(os.environ.get("MCODE_CONTEXT_WINDOW")),
                 max_output_tokens=self._max_output_tokens or self._positive_int(os.environ.get("MCODE_MAX_OUTPUT_TOKENS")),
+                run_deadline_s=self._positive_int(os.environ.get("MCODE_RUN_DEADLINE_SECONDS"), "MCODE_RUN_DEADLINE_SECONDS"),
             )
         return self._harness
 
@@ -250,13 +264,13 @@ class RpcKernel:
         return Message(role="user", content=value).content
 
     @staticmethod
-    def _positive_int(value: Any) -> int | None:
+    def _positive_int(value: Any, setting: str = "Context settings") -> int | None:
         if value is None:
             return None
         if isinstance(value, str) and value.isascii() and value.isdecimal():
             value = int(value)
         if type(value) is not int or value <= 0:
-            raise ValueError("Context settings must be positive integers")
+            raise ValueError(f"{setting} must be a positive integer")
         return value
 
     @staticmethod
@@ -299,7 +313,11 @@ class RpcKernel:
             if branch_id is not None:
                 raise SessionNotFoundError("No session is selected")
             return {"messages": [message.model_dump(mode="json") for message in self._ephemeral_history], "entries": []}
-        snapshot = await self._session.get_history(branch_id)
+        return await self._session_history(self._session, branch_id)
+
+    @staticmethod
+    async def _session_history(session: Session, branch_id: str | None = None) -> dict:
+        snapshot = await session.get_history(branch_id)
         return {
             "session_id": snapshot.info.session_id, "session_name": snapshot.info.title,
             "session": snapshot.info.model_dump(mode="json"), "branch": snapshot.branch.model_dump(mode="json"),
@@ -309,14 +327,20 @@ class RpcKernel:
         }
 
     async def _select(self, session: Session | None) -> dict:
-        if self._session is not None and self._session is not session:
-            await self._session.close()
+        previous = self._session
+        try:
+            history = await self._session_history(session) if session is not None else {"messages": [], "entries": []}
+            if previous is not None and previous is not session:
+                await previous.close()
+        except BaseException:
+            if session is not None and session is not previous:
+                await session.close()
+            raise
         self._session = session
         if self._tasks_enabled:
             self._harness = None
         self._ephemeral = session is None
         self._ephemeral_history = ()
-        history = await self._history()
         branch = history.get("branch", {})
         self._publish(
             "session_changed", {"session": history.get("session"), "branch": branch or None},
@@ -330,8 +354,10 @@ class RpcKernel:
 
     async def _resume(self, session_id: str) -> dict:
         if self._session is not None and self._session.session_id == session_id:
+            # 重新打开当前会话时走 JSONL 恢复流程，先释放该会话自己的写锁。
             await self._session.close()
             self._session = None
+            self._harness = None
         return await self._select(await self._store.open(session_id))
 
     async def _initialize(self, params: dict) -> dict:
@@ -362,26 +388,16 @@ class RpcKernel:
             raise ValueError("resume must be a session ID or a boolean")
         rebind = self._coding is None or workspace != self._workspace or mode != previous_mode
         coding = self._assemble_coding(workspace, mode) if rebind else self._coding
-        if params.get("no_session"):
-            history = await self._select(None)
-        elif isinstance(resume, str):
-            history = await self._resume(resume)
-        elif params.get("new_session"):
-            history = await self._select(await self._store.create(title))
-        elif resume or params.get("continue_session"):
-            sessions = await self._store.list()
-            history = await self._resume(sessions[0].session_id) if sessions else await self._select(
-                await self._store.create(title),
-            )
-        elif self._session is None and not self._ephemeral:
-            history = await self._select(await self._store.create(title))
-        else:
-            history = await self._history()
         assert coding is not None
-        if not rebind:
-            coding.discover_skills()
-        elif self._coding is not None:
-            await self._coding.close()
+        try:
+            if not rebind:
+                coding.discover_skills()
+            history = await self._initialize_session(params, resume, title)
+        except BaseException:
+            if rebind:
+                await coding.close()
+            raise
+        previous = self._coding
         self._workspace, self._coding = workspace, coding
         if rebind or (model, context_window, max_output_tokens, tasks_enabled, thinking) != (
             self._model, self._context_window, self._max_output_tokens, self._tasks_enabled, self._thinking,
@@ -390,6 +406,11 @@ class RpcKernel:
         self._tasks_enabled = tasks_enabled
         self._model, self._context_window, self._max_output_tokens = model, context_window, max_output_tokens
         self._thinking = thinking
+        if rebind and previous is not None:
+            try:
+                await previous.close()
+            except Exception:
+                logger.exception("Could not fully close the previous Coding Runtime")
         result = {
             "status": "ok", "workspace": str(workspace.root), "model": model, "mode": mode,
             "provider": self._provider, "thinking_level": self._thinking_level(), **history,
@@ -400,12 +421,29 @@ class RpcKernel:
             result["permission_warning"] = warning
         return result
 
+    async def _initialize_session(self, params: dict, resume: str | bool | None, title: str | None) -> dict:
+        if params.get("no_session"):
+            return await self._select(None)
+        elif isinstance(resume, str):
+            return await self._resume(resume)
+        elif params.get("new_session"):
+            return await self._select(await self._store.create(title))
+        elif resume or params.get("continue_session"):
+            sessions = await self._store.list()
+            return await self._resume(sessions[0].session_id) if sessions else await self._select(
+                await self._store.create(title),
+            )
+        elif self._session is None and not self._ephemeral:
+            return await self._select(await self._store.create(title))
+        return await self._history()
+
     def _assemble_coding(self, workspace: Workspace, mode: str) -> CodingAgent:
         user_root = os.environ.get("MCODE_USER_SKILLS_DIR")
         return CodingAgent(
             workspace, mode, tools=self._tools,
             user_skills=Path(user_root) if user_root else None,
             extra_instructions=os.environ.get("MCODE_SYSTEM_PROMPT", ""),
+            session_directory=lambda: self._session.tool_results_dir if self._session is not None else None,
         )
 
     @property

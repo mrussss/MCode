@@ -21,6 +21,11 @@ def test_structured_transport_and_quota_errors():
     assert not policy.is_retryable(ProviderError("insufficient_quota", status_code=429))
     assert not policy.is_retryable(ProviderError("insufficient_quota", status_code=408))
     assert not policy.is_retryable(ProviderError("bad SDK config", permanent=True))
+    wrapper = RuntimeError()
+    inner = RuntimeError()
+    wrapper.__cause__ = inner
+    inner.__cause__ = httpx.ReadError("")
+    assert policy.is_retryable(ProviderError.from_exception(wrapper))
 
 
 def test_backoff_jitter_and_retry_count(monkeypatch):
@@ -38,6 +43,7 @@ def test_backoff_jitter_and_retry_count(monkeypatch):
         ({"Retry-After-Ms": "-50", "Retry-After": "1"}, 1000),
         ({"Retry-After": "0"}, 0),
         ({"Retry-After": "NaN"}, 2000),
+        ({"Retry-After": "Thu, 01 Jan 1970 00:00:00 GMT"}, 0),
         ({"Retry-After": "31"}, None),
     ],
 )
@@ -132,13 +138,12 @@ def test_wrapped_provider_error_recovers_cause_diagnostics():
     wrapped.__cause__ = raised.value
 
     error = ProviderError.from_exception(wrapped)
-    assert error is wrapped
     assert wrapped.status_code is None
     failure = error.diagnostic()
     assert failure.error_type == "HTTPStatusError"
     assert failure.cause_type == "HTTPStatusError"
     assert failure.status_code == 503
-    assert AutoRetryPolicy().is_retryable(error) is False
+    assert AutoRetryPolicy().is_retryable(error) is True
 
 
 @pytest.mark.parametrize(("code", "retryable"), [("insufficient_quota", False), ("insufficient_ quota", True)])

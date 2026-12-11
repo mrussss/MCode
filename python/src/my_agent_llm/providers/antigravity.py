@@ -393,6 +393,7 @@ class AntigravityProvider(OpenAIProvider):
                     yield chunk
             return
 
+        kwargs.pop("_on_usage", None)
         # 1. 解析最新凭据
         access_token = self.config.api_key
         project_id = self.project_id
@@ -430,7 +431,7 @@ class AntigravityProvider(OpenAIProvider):
         else:
             endpoints = ENDPOINT_CANDIDATES
 
-        timeout = kwargs.get("timeout", self.config.timeout or 60.0)
+        timeout = kwargs.get("timeout", self.config.network_timeout(use_httpx2=False))
         async with httpx.AsyncClient(timeout=timeout) as http_client:
             for index, endpoint in enumerate(endpoints):
                 request = http_client.build_request(

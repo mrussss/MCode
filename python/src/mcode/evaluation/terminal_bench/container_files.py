@@ -201,39 +201,67 @@ BASH = r"""
 set -u
 dir=$1
 umask 077
-mkdir -- "$dir" || exit
-trap 'rm -rf -- "$dir"' EXIT
+mkdir -p -- "${dir%/*}" && mkdir -- "$dir" || exit 1
+keep=0
+trap '[[ $keep == 1 ]] || rm -rf -- "$dir"' EXIT
+exec 3> >(perl -e "$4" -- "$dir/stdout" "$5" "$6")
+out=$!
+exec 4> >(perl -e "$4" -- "$dir/stderr" "$5" "$6")
+err=$!
 setsid --wait bash -c '
-    printf "%s\n" "$$" > "$1/pid"
-    exec timeout --kill-after=1s "$2" bash -c '"'"'
-        ( bash -c "$2"; printf "%s" "$?" > "$1/status" ) \
-            > >(tail -c 7169 > "$1/stdout") 2> >(tail -c 7169 > "$1/stderr")
-        wait
+    IFS= read -r identity < "/proc/$$/stat" || exit 1
+    read -ra fields <<< "${identity##*) }"
+    printf "%s %s\n" "$$" "${fields[19]}" > "$1/leader"
+    timeout --foreground --kill-after=1s "$2" bash -c '"'"'
+        bash -c "$2"
+        printf "%s" "$?" > "$1/status"
     '"'"' bash "$1" "$3"
-' bash "$dir" "$2" "$3" >/dev/null 2>&1
+    printf "%s" "$?" > "$1/wrapper_status"
+    kill -KILL -- "-$$"
+' bash "$dir" "$2" "$3" >&3 2>&4 3>&- 4>&-
 status=$?
-if [[ $status == 124 || $status == 137 ]]; then
-    printf '[null,"",""]\n'
-    exit 0
+if [[ -f "$dir/wrapper_status" ]]; then
+    read -r status < "$dir/wrapper_status" || true
 fi
-if [[ ! -f "$dir/status" ]]; then
+exec 3>&- 4>&-
+for ((i=0; i<20; i++)); do
+    if ! kill -0 "$out" 2>/dev/null && ! kill -0 "$err" 2>/dev/null; then break; fi
+    sleep .025
+done
+kill "$out" "$err" 2>/dev/null || true
+wait "$out" "$err" 2>/dev/null || true
+if [[ $status == 124 || $status == 137 ]]; then
+    code=null
+elif [[ -f "$dir/status" ]]; then
+    read -r code < "$dir/status" || true
+else
     printf 'Bash wrapper failed with exit code %s\n' "$status"
     exit 1
 fi
-printf '[%s,"%s","%s"]\n' "$(cat "$dir/status")" \
-    "$(base64 -w0 "$dir/stdout" 2>/dev/null)" "$(base64 -w0 "$dir/stderr" 2>/dev/null)"
+if [[ $6 != 0 ]]; then
+    for stream in "$dir/stdout" "$dir/stderr"; do
+        if [[ -s "$stream.log" ]] && perl -MJSON::PP -e '
+            my $limit = shift;
+            local $/;
+            my $p = eval { decode_json(<STDIN>) };
+            exit(!($p && ($p->[0] > $limit || !$p->[3])));
+        ' "$5" < "$stream"; then
+            keep=1
+            break
+        fi
+    done
+fi
+printf '[%s,%s,%s,%s]\n' "$code" "$(snapshot "$dir/stdout")" "$(snapshot "$dir/stderr")" "$keep"
 """
 
 STOP_BASH = r"""
-dir=$1
+directory=$1
 for ((attempt=0; attempt<20; attempt++)); do
-    if [[ -s "$dir/pid" ]]; then
-        read -r pid < "$dir/pid"
-        if [[ $pid =~ ^[1-9][0-9]+$ ]]; then
-            kill -KILL -- "-$pid" 2>/dev/null || true
-        fi
-        break
-    fi
+    [[ -s "$directory/leader" ]] && break
     sleep .1
 done
+if active 2>/dev/null; then
+    read -r pid started < "$directory/leader"
+    kill -KILL -- "-$pid" 2>/dev/null || true
+fi
 """

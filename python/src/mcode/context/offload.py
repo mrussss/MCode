@@ -1,8 +1,4 @@
-"""Persist oversized tool results outside the session log.
-
-The view keeps a short preview and the absolute file path. The committed
-Session history is never modified: callers only receive a transformed view.
-"""
+"""在模型视图中用绝对路径和短预览替代大工具输出，保留已提交历史。"""
 
 from __future__ import annotations
 
@@ -14,6 +10,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from mcode.session.jsonl import _private_open, private_tool_directory
+
 from .builder import ContextMessage
 
 DEFAULT_MAX_CHARS = 20_000
@@ -23,7 +21,7 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 
 @dataclass(frozen=True, slots=True)
 class OffloadPolicy:
-    """Thresholds for moving large tool output into an external file."""
+    """设置开始卸载的字符数和预览长度。"""
 
     enabled: bool = True
     max_chars: int = DEFAULT_MAX_CHARS
@@ -72,15 +70,21 @@ def _preview(path: Path, content: str, limit: int) -> str:
     )
 
 
-def _write(path: Path, content: str) -> None:
-    """Write atomically and skip identical content to keep rebuilds idempotent."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        try:
-            if path.read_text(encoding="utf-8") == content:
+def _write(path: Path, content: str, *, managed: bool) -> None:
+    """原子替换目标，重建模型视图时复用内容相同的私有文件。"""
+    if managed:
+        private_tool_directory(path.parent)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = content.encode()
+    try:
+        with open(path, "rb", opener=_private_open) as file:
+            if file.read(len(encoded) + 1) == encoded:
+                if managed and os.name == "posix":
+                    os.fchmod(file.fileno(), 0o600)
                 return
-        except OSError:
-            pass
+    except OSError:
+        pass
     temporary: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -102,19 +106,15 @@ def _write(path: Path, content: str) -> None:
 
 def offload_tool_outputs(
     history: Sequence[ContextMessage], directory: Path | str | None,
-    policy: OffloadPolicy | None = None,
+    policy: OffloadPolicy | None = None, *, managed: bool = False,
 ) -> OffloadResult:
-    """Replace oversized tool text with a file reference plus preview.
-
-    Missing directory, permission errors and I/O failures keep the original
-    content, so callers can always continue with a valid view.
-    """
+    """落盘失败时保留原始结果，由调用者执行后续硬预算检查。"""
     policy = policy or OffloadPolicy()
     items = list(history)
     if not policy.enabled or directory is None:
         return OffloadResult(items)
 
-    root = Path(directory)
+    root = Path(directory).absolute()
     outputs: list[OffloadedOutput] = []
     chars_before = chars_after = 0
     for index, item in enumerate(items):
@@ -125,9 +125,9 @@ def offload_tool_outputs(
         tool_call_id = _call_id(item, index)
         path = root / _filename(tool_call_id, content)
         try:
-            _write(path, content)
+            _write(path, content, managed=managed)
         except OSError:
-            continue  # Safe degradation: keep the full result in the view.
+            continue
         replacement = _preview(path, content, policy.preview_chars)
         items[index] = replace(item, message={**message, "content": replacement})
         outputs.append(OffloadedOutput(tool_call_id, str(path), len(content), len(replacement)))

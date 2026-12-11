@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, TypeAdapter, field_validator, model_validator
 
 from mcode.core.tools.catalog import ToolResult, ToolSpec
+from mcode.session.jsonl import _private_open
 
 type TaskStatus = Literal["pending", "in_progress", "completed"]
 
@@ -67,7 +68,10 @@ class TaskStore:
 
     def _read(self) -> list[Task]:
         try:
-            data = self.path.read_bytes()
+            with open(self.path, "rb", opener=_private_open) as file:
+                if os.name == "posix":
+                    os.fchmod(file.fileno(), 0o600)
+                data = file.read()
         except FileNotFoundError:
             return []
         tasks = _TASKS.validate_json(data)

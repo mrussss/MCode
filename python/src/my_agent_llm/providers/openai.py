@@ -71,6 +71,8 @@ class _ToolCallAccumulator:
 class OpenAIProvider(Provider):
     """OpenAI provider 实现。"""
 
+    _captures_wire_usage = True
+
     def __init__(self, config: Config, client=None, async_client=None):
         """初始化。client/async_client 可注入（测试缝隙）。"""
         self.config = config
@@ -80,7 +82,7 @@ class OpenAIProvider(Provider):
             return
         kwargs = {
             "api_key": config.api_key,
-            "timeout": config.timeout,
+            "timeout": config.network_timeout(),
             "max_retries": config.max_retries,
         }
         if config.base_url:
@@ -335,6 +337,7 @@ class OpenAIProvider(Provider):
         """异步流式：逐 delta 产文本块；流式结束补发末块（完整 tool_calls + usage）。"""
         if self.async_client is None:
             raise RuntimeError("async_client not provided; cannot run async methods")
+        on_usage = kwargs.pop("_on_usage", None)
         stream = await self.async_client.chat.completions.create(  # pyright: ignore[reportCallIssue, reportArgumentType]
             model=model,
             messages=self._convert_messages(messages),
@@ -351,6 +354,8 @@ class OpenAIProvider(Provider):
                 chunk_usage = self._extract_usage(chunk)
                 if chunk_usage:
                     usage = chunk_usage
+                    if on_usage is not None:
+                        on_usage(usage.copy())
                 if not chunk.choices:
                     continue  # usage-only 末块（choices 为空）——usage 已捕获，流式结束
                 choice = chunk.choices[0]

@@ -1,4 +1,5 @@
 import asyncio
+import os
 from pathlib import Path
 
 from mcode.context.builder import ContextMessage
@@ -112,6 +113,8 @@ def test_offload_recomputes_budget_and_avoids_summary(tmp_path):
 
 def test_offloaded_result_survives_restart(tmp_path):
     async def exercise():
+        if os.name == "posix":
+            tmp_path.chmod(0o755)
         store = SessionStore(tmp_path)
         manager = ContextManager()
         async with await store.create() as session:
@@ -131,6 +134,8 @@ def test_offloaded_result_survives_restart(tmp_path):
             first = await manager.prepare(request, session=session)
             path = first.offloaded_outputs[0].path
             session_id = session.session_id
+            if os.name == "posix":
+                Path(path).chmod(0o644)
         async with await store.open(session_id) as reopened:
             snapshot = await reopened.get_history()
             request = ContextRequest(
@@ -142,6 +147,10 @@ def test_offloaded_result_survives_restart(tmp_path):
             assert restored.offloaded_outputs[0].path == path
             assert Path(path).read_text(encoding="utf-8") == "payload\n" * 4000
             assert "End of preview" in restored.messages[-1]["content"]
+            if os.name == "posix":
+                assert Path(path).stat().st_mode & 0o777 == 0o600
+                assert Path(path).parent.stat().st_mode & 0o777 == 0o700
+                assert tmp_path.stat().st_mode & 0o777 == 0o755
 
     asyncio.run(exercise())
 

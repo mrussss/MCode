@@ -54,7 +54,7 @@ def read_file(args: ReadArgs, context: ToolExecutionContext, policy: CodingPolic
                     break
                 if len(chunk) > remaining:
                     if parts:
-                        break  # Leave this line for a fresh page with its full byte budget.
+                        break  # 将该行留到下一页，使用下一页的完整字节预算。
                     parts.append(chunk[:remaining])
                     partial = True
                     break
@@ -208,7 +208,7 @@ async def _commit(
     try:
         temporary, created = await asyncio.shield(stage)
     except asyncio.CancelledError:
-        # The thread owns temporary files and directories until staging finishes.
+        # 暂存结束前由写入线程持有临时文件和目录。
         while not stage.done():
             try:
                 await asyncio.shield(stage)
@@ -224,7 +224,7 @@ async def _commit(
             raise ValueError("File changed during the operation. Re-read it before retrying.")
         if context.cancellation_token.is_cancelled():
             raise RunCancelled()
-        # No await between the final checks, the replacement and the successful result.
+        # 最终检查、原子替换和返回成功结果之间不让出事件循环。
         os.replace(temporary, path)
     except BaseException:
         _discard(temporary, created)

@@ -1,7 +1,6 @@
-"""Track files read and modified through explicit tool calls.
+"""记录显式工具调用读取或修改的文件。
 
-The footprint is stored inside the existing ``critical_context`` summary
-field as two small XML blocks, so no summary schema changes are required.
+以两个小型 XML 块写入既有 ``critical_context`` 摘要字段，兼容原有摘要 Schema。
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ def _call_name(call: dict) -> str | None:
 def extract_file_operations(
     history: Sequence[ContextMessage], previous: dict[str, str] | None = None,
 ) -> FileOperations:
-    """Collect deduplicated read/modified paths from explicit file tool calls."""
+    """从显式文件工具调用中收集去重后的读取和修改路径。"""
     read = list(_parse_blocks((previous or {}).get("critical_context", "")).get("read-files", ()))
     modified = list(_parse_blocks((previous or {}).get("critical_context", "")).get("modified-files", ()))
     seen_read, seen_modified = set(read), set(modified)
@@ -125,7 +124,7 @@ def format_file_operations(operations: FileOperations) -> str:
 
 
 def merge_file_operations(summary: dict[str, str], operations: FileOperations) -> dict[str, str]:
-    """Replace footprint blocks in ``critical_context`` with the canonical set."""
+    """将 ``critical_context`` 中的路径记录替换为规范化结果。"""
     body = _strip_blocks(summary["critical_context"])
     blocks = format_file_operations(operations)
     critical = "\n".join(part for part in (body, blocks) if part)
