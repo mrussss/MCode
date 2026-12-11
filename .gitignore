@@ -1,1 +1,13 @@
 /开发文档.md
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+.DS_Store
+/.idea/
+/.vscode/
+/python/jobs/
