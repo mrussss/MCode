@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 256" width="1200" height="256" role="img" aria-labelledby="title">
+<title id="title">MCode</title>
+<defs>
+  <radialGradient id="sky" cx="36%" cy="52%" r="68%">
+    <stop stop-color="#12323f"/><stop offset=".48" stop-color="#0a1828"/><stop offset="1" stop-color="#060b15"/>
+  </radialGradient>
+  <linearGradient id="wave"><stop stop-color="#55eddb"/><stop offset="1" stop-color="#43affc" stop-opacity="0"/></linearGradient>
+  <linearGradient id="ice" x2=".25" y2="1"><stop stop-color="#efffff"/><stop offset=".48" stop-color="#78ffe2"/><stop offset="1" stop-color="#19d8cc"/></linearGradient>
+  <linearGradient id="fold" x2=".25" y2="1"><stop stop-color="#04898f"/><stop offset="1" stop-color="#3d78fa"/></linearGradient>
+  <linearGradient id="blue" x2=".5" y2="1"><stop stop-color="#83fff2"/><stop offset="1" stop-color="#498aff"/></linearGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r=".85" fill="#91c3ea" opacity=".21"/></pattern>
+  <g id="lines" fill="none" stroke="url(#wave)" stroke-width="1">
+    <path opacity="0.65" d="M-5 54 C115 278 171 -4 360 120"/>
+    <path opacity="0.64" d="M-5 59 C115 276 171 4 360 124"/>
+    <path opacity="0.62" d="M-5 64 C115 274 171 12 360 128"/>
+    <path opacity="0.61" d="M-5 69 C115 276 171 20 360 132"/>
+    <path opacity="0.59" d="M-5 74 C115 270 171 28 360 136"/>
+    <path opacity="0.58" d="M-5 79 C115 268 171 36 360 140"/>
+    <path opacity="0.57" d="M-5 84 C115 266 171 44 360 144"/>
+    <path opacity="0.55" d="M-5 89 C115 264 171 52 360 148"/>
+    <path opacity="0.54" d="M-5 94 C115 262 171 60 360 152"/>
+    <path opacity="0.52" d="M-5 99 C115 260 171 68 360 156"/>
+    <path opacity="0.51" d="M-5 104 C115 258 171 76 360 160"/>
+    <path opacity="0.50" d="M-5 109 C115 256 171 84 360 164"/>
+    <path opacity="0.48" d="M-5 114 C115 254 171 92 360 168"/>
+    <path opacity="0.47" d="M-5 119 C115 252 171 100 360 172"/>
+    <path opacity="0.45" d="M-5 124 C115 250 171 108 360 176"/>
+    <path opacity="0.44" d="M-5 129 C115 248 171 116 360 180"/>
+    <path opacity="0.43" d="M-5 134 C115 246 171 124 360 184"/>
+    <path opacity="0.41" d="M-5 139 C115 244 171 132 360 188"/>
+    <path opacity="0.40" d="M-5 144 C115 242 171 140 360 192"/>
+    <path opacity="0.38" d="M-5 149 C115 240 171 148 360 196"/>
+    <path opacity="0.37" d="M-5 154 C115 238 171 156 360 200"/>
+    <path opacity="0.36" d="M-5 159 C115 236 171 164 360 204"/>
+    <path opacity="0.34" d="M-5 164 C115 234 171 172 360 208"/>
+    <path opacity="0.33" d="M-5 169 C115 232 171 180 360 212"/>
+    <path opacity="0.31" d="M-5 174 C115 230 171 188 360 216"/>
+    <path opacity="0.30" d="M-5 179 C115 228 171 196 360 220"/>
+    <path opacity="0.29" d="M-5 184 C115 226 171 204 360 224"/>
+    <path opacity="0.27" d="M-5 189 C115 224 171 212 360 228"/>
+    <path opacity="0.26" d="M-5 194 C115 222 171 220 360 232"/>
+    <path opacity="0.24" d="M-5 199 C115 220 171 228 360 236"/>
+    <path opacity="0.23" d="M-5 204 C115 218 171 236 360 240"/>
+  </g>
+</defs>
+<rect width="1200" height="256" rx="16" fill="url(#sky)"/>
+<rect width="1200" height="256" rx="16" fill="url(#grid)"/>
+<use href="#lines"/><use href="#lines" transform="translate(1200 256) rotate(180)"/>
+<g fill="#b9fffa">
+  <path transform="translate(143 51)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(281 178)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(81 215)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(1002 59)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(1110 192)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(936 209)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(752 40)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+  <path transform="translate(514 211)" d="M0 -5 1 -1 5 0 1 1 0 5 -1 1 -5 0 -1 -1Z"/>
+</g>
+<g transform="translate(282 64) skewX(-12)">
+  <path fill="url(#fold)" d="M27 0H67L101 85 79 116Z"/>
+  <path fill="url(#ice)" d="M27 0H67L46 128H6Z"/>
+  <path fill="url(#blue)" d="M79 116 126 0H166L119 116Z"/>
+  <path fill="url(#ice)" d="M126 0H166L184 128H144Z"/>
+</g>
+<g transform="translate(495 85)" stroke="#eff9ff" stroke-width="15" fill="none">
+  <path d="M0 86V4H3L34 56 65 4H68V86"/>
+  <path d="M157 21C140 -7 94 -1 94 43S140 93 157 65"/>
+  <circle cx="203" cy="54" r="26"/>
+  <circle cx="276" cy="54" r="26"/><path d="M302 -3V86"/>
+  <path stroke-width="14" d="M377 72C361 90 325 81 325 54C325 19 377 17 377 54H325"/>
+  <path stroke="#61f5d7" d="M401 80H448"/>
+</g>
+</svg>
